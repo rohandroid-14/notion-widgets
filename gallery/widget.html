@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Project Overview gallery</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* bg = the gray of Notion's dark-mode gray callout, so the gaps blend into the block */
+:root{color-scheme:dark;--bg:#383836;--acc:#F59638;--ease:cubic-bezier(.4,0,.2,1);--dur:.8s}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:#fff;font:16px/1.5 Poppins,system-ui,sans-serif;overflow:hidden}
+.g{display:flex;gap:8px;height:100%}
+.g a{position:relative;flex:1 1 0;border-radius:14px;overflow:hidden;text-decoration:none;color:#fff;background:var(--fb);transition:flex-grow var(--dur) var(--ease);outline:none;cursor:pointer}
+.g a.on{flex-grow:6}
+.g a:focus-visible{box-shadow:0 0 0 3px var(--acc)}
+/* the photo keeps the open panel's width, so it is revealed rather than stretched */
+.g img{position:absolute;top:0;left:50%;height:100%;width:var(--full,100%);max-width:none;object-fit:cover;transform:translateX(-50%);filter:brightness(.62) saturate(.85);transition:filter var(--dur) var(--ease)}
+.g a.on img{filter:none}
+.g a::after{content:"";position:absolute;inset:0;background:linear-gradient(to top,rgba(0,0,0,.72),rgba(0,0,0,0) 50%);pointer-events:none}
+/* the title swings from vertical to flat around its bottom-left corner */
+.g b{position:absolute;z-index:1;left:50%;bottom:18px;font-size:16px;font-weight:600;line-height:22px;white-space:nowrap;transform-origin:0 100%;transform:translateX(11px) rotate(-90deg);transition:left var(--dur) var(--ease),transform var(--dur) var(--ease);text-shadow:0 1px 8px rgba(0,0,0,.45)}
+.g a.on b{left:18px;transform:translateX(0) rotate(0) scale(1.2)}
+.go{position:absolute;z-index:1;top:12px;right:12px;width:34px;height:34px;border-radius:50%;background:rgba(0,0,0,.45);display:grid;place-items:center;opacity:0;transform:scale(.8);transition:opacity .3s,transform .3s}
+.g a.on .go{opacity:1;transform:none;transition-delay:.45s}
+@media(max-width:360px){
+ body{overflow:auto}.g{flex-direction:column;height:auto}
+ .g a{flex:none;height:56px;transition:height var(--dur) var(--ease)}.g a.on{height:260px}
+ .g img{width:100%;left:0;transform:none}
+ .g b,.g a.on b{left:16px;bottom:14px;transform:none}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="g" id="g"></div>
+<script>
+{
+const A=[{"name": "Skills", "motto": "", "link": "https://www.notion.so/95eeae5d72be83dc9bf9019583da5441", "img": "https://images.unsplash.com/photo-1458014854819-1a40aa70211c?ixlib=rb-4.0.3&q=85&fm=jpg&crop=entropy&cs=srgb&w=1200", "fb": "linear-gradient(160deg,#cfd6cf,#6f7d62)"}, {"name": "Personal", "motto": "", "link": "https://www.notion.so/db7eae5d72be82419ee70131b67433db", "img": "https://images.unsplash.com/photo-1685478237496-d4e545f1e317?ixlib=rb-4.0.3&q=85&fm=jpg&crop=entropy&cs=srgb&w=1200", "fb": "linear-gradient(160deg,#c98a6b,#5a2f2a)"}, {"name": "Work", "motto": "", "link": "https://www.notion.so/28beae5d72be83c29fb801863d1d24fb", "img": "https://images.unsplash.com/photo-1616874923730-5373dcebb350?ixlib=rb-4.0.3&q=85&fm=jpg&crop=entropy&cs=srgb&w=1200", "fb": "linear-gradient(160deg,#6b6a4f,#2a2620)"}, {"name": "Writing", "motto": "", "link": "https://www.notion.so/271eae5d72be836e97c881a4ecf02c97", "img": "https://images.unsplash.com/42/cA4aKEIPQrerBnp1yGHv_IMG_9534-3-2.jpg?ixlib=rb-4.0.3&q=85&fm=jpg&crop=entropy&cs=srgb&w=1200", "fb": "linear-gradient(160deg,#4a5a5c,#1c2526)"}, {"name": "Finance", "motto": "", "link": "https://www.notion.so/3dfeae5d72be83eda70401d6c1616307", "img": "https://images.unsplash.com/photo-1592495989226-03f88104f8cc?ixlib=rb-4.0.3&q=85&fm=jpg&crop=entropy&cs=srgb&w=1200", "fb": "linear-gradient(160deg,#e9ece6,#8fa391)"}, {"name": "Thought Vault", "motto": "", "link": "https://www.notion.so/000eae5d72be83b0983481f49027fe4e", "img": "", "fb": "radial-gradient(circle at 30% 25%,rgba(245,150,56,.35),transparent 40%),radial-gradient(circle at 75% 70%,rgba(90,110,220,.45),transparent 45%),radial-gradient(1px 1px at 20% 60%,#fff,transparent),radial-gradient(1px 1px at 60% 20%,#fff,transparent),radial-gradient(1.5px 1.5px at 85% 35%,#fff,transparent),radial-gradient(1px 1px at 40% 85%,#fff,transparent),linear-gradient(160deg,#141a33,#07080f)"}, {"name": "Course", "motto": "", "link": "https://www.notion.so/abeeae5d72be82a5b668814771339859", "img": "https://i.pinimg.com/736x/40/ce/49/40ce49d5a3e3262ce40d252780118331.jpg", "fb": "linear-gradient(160deg,#3a4248,#1d2226)"}];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const g=document.getElementById('g');
+g.innerHTML=A.map((a,i)=>`<a href="${esc(a.link)}" target="_blank" rel="noopener" style="--fb:${a.fb}" class="${i===0?'on':''}" aria-label="Open ${esc(a.name)} in Notion">${a.img?`<img src="${esc(a.img)}" alt="" onerror="this.remove()">`:''}<b>${esc(a.name)}</b><div class="go"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M7 17L17 7M9 7h8v8"/></svg></div></a>`).join('');
+const ps=[...g.children];
+const size=()=>{const n=ps.length,gap=8,grow=6;g.style.setProperty('--full',((g.clientWidth-gap*(n-1))*grow/(grow+n-1))+'px')};
+const sizer=new ResizeObserver(size);sizer.observe(g);size();
+const on=p=>ps.forEach(x=>x.classList.toggle('on',x===p));
+let t;
+ps.forEach(p=>{
+ p.addEventListener('mouseenter',()=>{clearTimeout(t);t=setTimeout(()=>on(p),90)});
+ p.addEventListener('mouseleave',()=>clearTimeout(t));
+ p.addEventListener('focus',()=>on(p));
+ p.addEventListener('click',e=>{if(!p.classList.contains('on')){e.preventDefault();clearTimeout(t);on(p)}});
+});
+}
+</script>
+</body>
+</html>
