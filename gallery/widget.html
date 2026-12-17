@@ -8,7 +8,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600&display=swap" rel="stylesheet">
 <style>
 /* bg = the gray of Notion's dark-mode gray callout, so the gaps blend into the block */
-:root{color-scheme:dark;--bg:#383836;--acc:#F59638;--ease:cubic-bezier(.4,0,.2,1);--dur:.8s}
+:root{color-scheme:dark;--bg:#383836;--acc:#F59638;--ease:cubic-bezier(.77,0,.18,1);--dur:.62s}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:#fff;font:16px/1.5 Poppins,system-ui,sans-serif;overflow:hidden}
@@ -24,7 +24,7 @@ body{margin:0;background:var(--bg);color:#fff;font:16px/1.5 Poppins,system-ui,sa
 .g b{position:absolute;z-index:1;left:50%;bottom:18px;font-size:16px;font-weight:600;line-height:22px;white-space:nowrap;transform-origin:0 100%;transform:translateX(11px) rotate(-90deg);transition:left var(--dur) var(--ease),transform var(--dur) var(--ease);text-shadow:0 1px 8px rgba(0,0,0,.45)}
 .g a.on b{left:18px;transform:translateX(0) rotate(0) scale(1.2)}
 .go{position:absolute;z-index:1;top:12px;right:12px;width:34px;height:34px;border-radius:50%;background:rgba(0,0,0,.45);display:grid;place-items:center;opacity:0;transform:scale(.8);transition:opacity .3s,transform .3s}
-.g a.on .go{opacity:1;transform:none;transition-delay:.45s}
+.g a.on .go{opacity:1;transform:none;transition-delay:.35s}
 @media(max-width:360px){
  body{overflow:auto}.g{flex-direction:column;height:auto}
  .g a{flex:none;height:56px;transition:height var(--dur) var(--ease)}.g a.on{height:260px}
