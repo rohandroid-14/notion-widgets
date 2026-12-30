@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quote banner</title>
+<style>html,body{margin:0;height:100%;background:#191919}</style>
+</head>
+<body>
+<script>
+  // Always load the newest widget.html so changes show on a normal refresh.
+  fetch('widget.html?t=' + Date.now(), { cache: 'no-store' })
+    .then(r => r.text())
+    .then(html => { document.open(); document.write(html); document.close(); })
+    .catch(() => { location.replace('widget.html'); });
+</script>
+</body>
+</html>
