@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Time Progress</title>
+<style>
+  :root { color-scheme: dark; --bg: #191919; --acc: #F59638; --ease: cubic-bezier(.77, 0, .18, 1); }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--acc);
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    overflow: hidden;
+  }
+  body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 8px 6px;
+  }
+  .wrap {
+    width: 100%;
+    max-width: 420px;
+  }
+  .rows {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .bar-shell {
+    position: relative;
+    flex: 1;
+    height: 52px;
+    cursor: default;
+  }
+  canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  .meta {
+    width: 48px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    line-height: 1.2;
+    opacity: 1;
+    filter: brightness(1.16);
+    transition: opacity .35s var(--ease), filter .35s var(--ease);
+  }
+  /* Bright by default when cursor is outside; dim non-hovered bars when cursor enters */
+  .wrap.any-hover .meta { opacity: .58; filter: brightness(.92); }
+  .wrap.any-hover .row.lit .meta { opacity: 1; filter: brightness(1.18); }
+  .meta .name { font-size: 10.5px; color: rgba(245, 150, 56, .8); font-weight: 500; letter-spacing: .02em; }
+  .meta .pct { font-size: 12.5px; color: var(--acc); font-weight: 600; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+  <div class="wrap" id="wrap">
+    <div class="rows" id="rows"></div>
+  </div>
+<script>
+  function computeMetrics() {
+    const now = new Date();
+    const yStart = new Date(now.getFullYear(), 0, 1);
+    const yEnd = new Date(now.getFullYear() + 1, 0, 1);
+    const mStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const mEnd = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+    const dow = (now.getDay() + 6) % 7; // week starts Monday
+    const wStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dow);
+    const wEnd = new Date(wStart.getTime() + 7 * 86400000);
+    const dStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const dEnd = new Date(dStart.getTime() + 86400000);
+    return [
+      { label: 'Year',  pct: ((now - yStart) / (yEnd - yStart)) * 100 },
+      { label: 'Month', pct: ((now - mStart) / (mEnd - mStart)) * 100 },
+      { label: 'Week',  pct: ((now - wStart) / (wEnd - wStart)) * 100 },
+      { label: 'Day',   pct: ((now - dStart) / (dEnd - dStart)) * 100 }
+    ];
+  }
+
+  const wrapEl = document.getElementById('wrap');
+  const rowsEl = document.getElementById('rows');
+  const sims = [];
+  let hoveredIdx = -1;
+
+  // All 4 bars bright (1.22) when cursor is outside; dim non-hovered bars (0.62) when hovering inside
+  function setHover(idx) {
+    hoveredIdx = idx;
+    wrapEl.classList.toggle('any-hover', idx !== -1);
+    for (let i = 0; i < sims.length; i++) {
+      const s = sims[i];
+      s.row.classList.toggle('lit', i === idx);
+      s.targetGlow = (idx === -1 || i === idx) ? 1.22 : 0.62;
+      s.wake();
+    }
+  }
+
+  wrapEl.addEventListener('pointerleave', () => setHover(-1));
+
+  function inRoundedRect(x, y, rx, ry, rw, rh, rad) {
+    const cx = Math.max(rx + rad, Math.min(rx + rw - rad, x));
+    const cy = Math.max(ry + rad, Math.min(ry + rh - rad, y));
+    return (x - cx) * (x - cx) + (y - cy) * (y - cy) <= rad * rad;
+  }
+
+  const initial = computeMetrics();
+  initial.forEach((item, idx) => {
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.innerHTML = `
+      <div class="bar-shell"><canvas></canvas></div>
+      <div class="meta">
+        <span class="name">${item.label}</span>
+        <span class="pct">${Math.max(0, Math.min(100, item.pct)).toFixed(1)}%</span>
+      </div>
+    `;
+    rowsEl.appendChild(row);
+
+    const shell = row.querySelector('.bar-shell');
+    const pctEl = row.querySelector('.pct');
+    const canvas = row.querySelector('canvas');
+    const ctx = canvas.getContext('2d', { alpha: true });
+    const bgCanvas = document.createElement('canvas');
+    const bgCtx = bgCanvas.getContext('2d');
+
+    const mouse = { x: 0, y: 0, vx: 0, vy: 0, active: false, hasPrev: false };
+
+    let pctClamped = Math.max(3, Math.min(100, item.pct));
+    let w = 0, h = 0, dpr = 1;
+    let count = 0;
+    let hx, hy, px, py, vx, vy, bucket;
+    let nL, nR, nU, nD;
+    let settled = true;
+    let glow = 1.22; // bright by default!
+
+    const sim = {
+      row,
+      targetGlow: 1.22,
+      wake() { settled = false; },
+      setPct(nextPct) {
+        const clamped = Math.max(3, Math.min(100, nextPct));
+        pctEl.textContent = Math.max(0, Math.min(100, nextPct)).toFixed(1) + '%';
+        if (Math.abs(clamped - pctClamped) > 0.25) {
+          pctClamped = clamped;
+          init();
+        }
+      },
+      step(dt) { if (!settled) draw(false, dt); }
+    };
+
+    function init() {
+      const rect = shell.getBoundingClientRect();
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      w = rect.width;
+      h = rect.height;
+      if (w < 10 || h < 10) return;
+
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      bgCanvas.width = canvas.width;
+      bgCanvas.height = canvas.height;
+      bgCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      bgCtx.clearRect(0, 0, w, h);
+
+      const topPad = 6;
+      const innerH = h - topPad * 2;
+      const innerW = w;
+      const rad = 9;
+      const step = 2.55;
+      const margin = 2.0;
+
+      const x0 = margin;
+      const y0 = topPad + margin;
+      const usableW = innerW - margin * 2;
+      const usableH = innerH - margin * 2;
+      const fillEnd = x0 + usableW * (pctClamped / 100);
+
+      const cols = Math.max(1, Math.floor(usableW / step) + 1);
+      const rowsN = Math.max(1, Math.floor(usableH / step) + 1);
+      const gridIdx = new Int32Array(cols * rowsN).fill(-1);
+
+      const tmpX = [], tmpY = [], tmpB = [];
+      const greyShades = ['rgba(176,176,174,0.12)', 'rgba(176,176,174,0.16)', 'rgba(176,176,174,0.20)'];
+      const bgBuckets = [[], [], []];
+
+      for (let r = 0; r < rowsN; r++) {
+        const yPos = y0 + r * step;
+        const hexOff = (r % 2) * (step * 0.5);
+        const ny = (yPos - (topPad + innerH * 0.5)) / (innerH * 0.5);
+        const meniscus = pctClamped < 99.2 ? (1 - ny * ny) * 2.2 : 0;
+
+        for (let c = 0; c < cols; c++) {
+          const xPos = x0 + c * step + hexOff;
+          if (!inRoundedRect(xPos, yPos, 1, topPad + 1, innerW - 2, innerH - 2, rad)) continue;
+
+          bgBuckets[(c * 13 + r * 29) % 3].push(xPos, yPos);
+
+          if (xPos <= fillEnd + meniscus) {
+            const id = tmpX.length;
+            gridIdx[r * cols + c] = id;
+            tmpX.push(xPos);
+            tmpY.push(yPos);
+            tmpB.push((c * 17 + r * 31) % 3);
+          }
+        }
+      }
+
+      for (let b = 0; b < 3; b++) {
+        bgCtx.fillStyle = greyShades[b];
+        bgCtx.beginPath();
+        const arr = bgBuckets[b];
+        for (let i = 0; i < arr.length; i += 2) {
+          bgCtx.moveTo(arr[i] + 0.76, arr[i + 1]);
+          bgCtx.arc(arr[i], arr[i + 1], 0.76, 0, Math.PI * 2);
+        }
+        bgCtx.fill();
+      }
+
+      count = tmpX.length;
+      hx = new Float32Array(count);
+      hy = new Float32Array(count);
+      px = new Float32Array(count);
+      py = new Float32Array(count);
+      vx = new Float32Array(count);
+      vy = new Float32Array(count);
+      bucket = new Uint8Array(count);
+      nL = new Int32Array(count).fill(-1);
+      nR = new Int32Array(count).fill(-1);
+      nU = new Int32Array(count).fill(-1);
+      nD = new Int32Array(count).fill(-1);
+
+      for (let r = 0; r < rowsN; r++) {
+        for (let c = 0; c < cols; c++) {
+          const id = gridIdx[r * cols + c];
+          if (id === -1) continue;
+          hx[id] = px[id] = tmpX[id];
+          hy[id] = py[id] = tmpY[id];
+          bucket[id] = tmpB[id];
+          if (c > 0) nL[id] = gridIdx[r * cols + c - 1];
+          if (c + 1 < cols) nR[id] = gridIdx[r * cols + c + 1];
+          if (r > 0) nU[id] = gridIdx[(r - 1) * cols + c];
+          if (r + 1 < rowsN) nD[id] = gridIdx[(r + 1) * cols + c];
+        }
+      }
+
+      settled = false;
+      draw(true, 1);
+    }
+
+    function draw(forceStatic, dt) {
+      ctx.clearRect(0, 0, w, h);
+
+      const dGlow = sim.targetGlow - glow;
+      let glowMoving = false;
+      if (Math.abs(dGlow) > 0.005) {
+        glow += dGlow * Math.min(1, 0.14 * dt);
+        glowMoving = true;
+      } else {
+        glow = sim.targetGlow;
+      }
+
+      ctx.globalAlpha = Math.max(0.75, Math.min(1.15, glow));
+      ctx.drawImage(bgCanvas, 0, 0, w, h);
+      ctx.globalAlpha = 1;
+
+      let anyMoving = glowMoving;
+      if (!forceStatic) {
+        const R = 28;
+        const R2 = R * R;
+        const invR = 1 / R;
+        const mActive = mouse.active && (Math.abs(mouse.vx) > 0.04 || Math.abs(mouse.vy) > 0.04);
+        const mx = mouse.x, my = mouse.y, mvx = mouse.vx, mvy = mouse.vy;
+        const damp = Math.pow(0.942, dt);
+        const kHome = 0.028 * dt;
+        const kNeigh = 0.24 * dt;
+        const kDrag = 0.34 * dt;
+
+        for (let i = 0; i < count; i++) {
+          const ux = px[i] - hx[i];
+          const uy = py[i] - hy[i];
+          let fx = -ux * kHome;
+          let fy = -uy * kHome;
+
+          let sumUx = 0, sumUy = 0, nc = 0;
+          let ni = nL[i]; if (ni !== -1) { sumUx += px[ni] - hx[ni]; sumUy += py[ni] - hy[ni]; nc++; }
+          ni = nR[i];     if (ni !== -1) { sumUx += px[ni] - hx[ni]; sumUy += py[ni] - hy[ni]; nc++; }
+          ni = nU[i];     if (ni !== -1) { sumUx += px[ni] - hx[ni]; sumUy += py[ni] - hy[ni]; nc++; }
+          ni = nD[i];     if (ni !== -1) { sumUx += px[ni] - hx[ni]; sumUy += py[ni] - hy[ni]; nc++; }
+          if (nc > 0) {
+            const invNc = 1 / nc;
+            fx += (sumUx * invNc - ux) * kNeigh;
+            fy += (sumUy * invNc - uy) * kNeigh;
+          }
+
+          if (mActive) {
+            const dx = px[i] - mx;
+            const dy = py[i] - my;
+            const d2 = dx * dx + dy * dy;
+            if (d2 < R2) {
+              const u = Math.sqrt(d2) * invR;
+              const t = 1 - u;
+              const t2 = t * t;
+              const wSmooth = t2 * t2 * (1 + 4 * u);
+              fx += mvx * wSmooth * kDrag;
+              fy += mvy * wSmooth * kDrag;
+            }
+          }
+
+          vx[i] = (vx[i] + fx) * damp;
+          vy[i] = (vy[i] + fy) * damp;
+        }
+
+        const wLim = w - 1, hLim = h - 1;
+        for (let i = 0; i < count; i++) {
+          let nx = px[i] + vx[i] * dt;
+          let ny = py[i] + vy[i] * dt;
+          if (nx < 1) { nx = 1; vx[i] *= -0.35; }
+          else if (nx > wLim) { nx = wLim; vx[i] *= -0.35; }
+          if (ny < 1) { ny = 1; vy[i] *= -0.35; }
+          else if (ny > hLim) { ny = hLim; vy[i] *= -0.35; }
+
+          const dxH = hx[i] - nx, dyH = hy[i] - ny;
+          if (dxH > -0.025 && dxH < 0.025 && dyH > -0.025 && dyH < 0.025 &&
+              vx[i] > -0.025 && vx[i] < 0.025 && vy[i] > -0.025 && vy[i] < 0.025) {
+            px[i] = hx[i]; py[i] = hy[i]; vx[i] = 0; vy[i] = 0;
+          } else {
+            px[i] = nx; py[i] = ny;
+            anyMoving = true;
+          }
+        }
+      }
+
+      const isLit = glow > 0.96;
+      const rC = isLit ? 255 : 245;
+      const gC = isLit ? 168 : 150;
+      const bC = isLit ? 82 : 56;
+      const baseA = Math.min(1, 0.86 * glow);
+      const fills = [
+        `rgba(${rC},${gC},${bC},${(baseA * 0.82).toFixed(2)})`,
+        `rgba(${rC},${gC},${bC},${(baseA * 0.92).toFixed(2)})`,
+        `rgba(${rC},${gC},${bC},${Math.min(1, baseA * 1.02).toFixed(2)})`,
+        `rgba(255,194,116,${Math.min(1, baseA * 1.15).toFixed(2)})`
+      ];
+
+      for (let b = 0; b < 4; b++) {
+        ctx.fillStyle = fills[b];
+        for (let i = 0; i < count; i++) {
+          const isCrest = (Math.abs(px[i] - hx[i]) + Math.abs(py[i] - hy[i])) > 2.2;
+          const tb = isCrest ? 3 : bucket[i];
+          if (tb !== b) continue;
+          ctx.fillRect(px[i] - 0.78, py[i] - 0.78, 1.56, 1.56);
+        }
+      }
+
+      const mDecay = Math.pow(0.58, dt);
+      mouse.vx *= mDecay;
+      mouse.vy *= mDecay;
+      settled = !anyMoving && Math.abs(mouse.vx) < 0.02 && Math.abs(mouse.vy) < 0.02;
+    }
+
+    row.addEventListener('pointerenter', () => setHover(idx));
+    shell.addEventListener('pointermove', (e) => {
+      const rect = shell.getBoundingClientRect();
+      const nx = e.clientX - rect.left;
+      const ny = e.clientY - rect.top;
+      if (mouse.hasPrev) {
+        mouse.vx = Math.max(-16, Math.min(16, nx - mouse.x));
+        mouse.vy = Math.max(-16, Math.min(16, ny - mouse.y));
+      }
+      mouse.x = nx;
+      mouse.y = ny;
+      mouse.active = true;
+      mouse.hasPrev = true;
+      if (hoveredIdx !== idx) setHover(idx);
+      settled = false;
+    });
+    shell.addEventListener('pointerleave', () => {
+      mouse.active = false;
+      mouse.hasPrev = false;
+    });
+
+    init();
+    new ResizeObserver(init).observe(shell);
+    sims.push(sim);
+  });
+
+  // Keep percentages live every 30s
+  setInterval(() => {
+    const fresh = computeMetrics();
+    for (let i = 0; i < sims.length; i++) sims[i].setPct(fresh[i].pct);
+  }, 30000);
+
+  let lastT = performance.now();
+  function tick(nowT) {
+    const dt = Math.min(2.0, (nowT - lastT) / 16.667);
+    lastT = nowT;
+    for (let i = 0; i < sims.length; i++) sims[i].step(dt);
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+</script>
+</body>
+</html>
