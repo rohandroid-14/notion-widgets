@@ -21,7 +21,7 @@
 
   body { padding:6px 10px 18px; }
 
-  /* Left-aligned tabs + (+ New Note) button — leaves top-right 100% clear for Notion's ••• menu */
+  /* Left-aligned controls — leaves top-right 100% clear for Notion's ••• menu */
   .bar {
     display:flex; align-items:center; justify-content:flex-start; gap:8px;
     margin-bottom:14px; flex-wrap:wrap; padding-right:52px;
@@ -42,6 +42,14 @@
     border-radius:9px; cursor:pointer; transition:background-color .2s;
   }
   .new-btn:hover { background:rgba(245,150,56,.24); }
+  .ref-btn {
+    border:1px solid rgba(255,255,255,.1); background:rgba(255,255,255,.04);
+    color:#9a9a98; font-size:12px; width:28px; height:28px; border-radius:8px;
+    display:grid; place-items:center; cursor:pointer; transition:color .2s, border-color .2s;
+  }
+  .ref-btn:hover { color:#F59638; border-color:rgba(245,150,56,.4); }
+  .ref-btn.spin { animation:spin .8s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
 
   .grid4 { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:14px; }
   @media (max-width:720px) { .grid4 { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
@@ -98,6 +106,21 @@
   .act { border:none; background:transparent; color:#c4c4c0; font-size:11px; font-weight:500; cursor:pointer; }
   .act:hover, .act.on { color:#F59638; }
 
+  .state-msg {
+    grid-column:1 / -1; padding:26px 16px; border-radius:14px;
+    background:#1e1e1d; border:1px solid rgba(255,255,255,.07);
+    color:#9a9a98; font-size:12.5px; text-align:center;
+  }
+  .unlock-row { margin-top:10px; display:flex; gap:6px; justify-content:center; }
+  .unlock-row input {
+    background:#141413; border:1px solid rgba(255,255,255,.12); border-radius:8px;
+    padding:6px 10px; color:#ececeb; font-size:12px; outline:none; width:210px;
+  }
+  .unlock-row button {
+    border:none; background:#F59638; color:#191919; font-size:12px; font-weight:600;
+    padding:6px 12px; border-radius:8px; cursor:pointer;
+  }
+
   .modal-bg {
     position:fixed; inset:0; background:rgba(0,0,0,.68); backdrop-filter:blur(6px);
     display:none; place-items:center; z-index:90; padding:16px;
@@ -115,11 +138,10 @@
   }
   .modal textarea { min-height:90px; resize:vertical; }
   .modal input:focus, .modal textarea:focus { border-color:rgba(245,150,56,.5); }
-  .modal-btns { display:flex; justify-content:space-between; gap:8px; margin-top:4px; }
+  .modal-btns { display:flex; justify-content:flex-end; gap:8px; margin-top:4px; }
   .mbtn { border:none; border-radius:8px; padding:6px 12px; font-size:12px; font-weight:500; cursor:pointer; }
   .mbtn.save { background:#F59638; color:#191919; font-weight:600; }
   .mbtn.cancel { background:rgba(255,255,255,.08); color:#d0d0cc; }
-  .mbtn.danger { background:rgba(255,90,70,.16); color:#ff8878; }
 </style>
 </head>
 <body>
@@ -131,12 +153,13 @@
       <button class="tab" data-t="archived">Archived</button>
     </div>
     <button class="new-btn" id="newBtn" type="button">+ New Note</button>
+    <button class="ref-btn" id="refBtn" type="button" title="Refresh from Notion">&#8635;</button>
   </div>
   <div class="grid4" id="board"></div>
 
   <div class="modal-bg" id="modalBg">
     <div class="modal">
-      <h3 id="modalHeading">New Fly-by Note</h3>
+      <h3>New Fly-by Note</h3>
       <input id="fTitle" type="text" placeholder="Title" />
       <select id="fType">
         <option value="note">Note</option>
@@ -144,65 +167,121 @@
       </select>
       <textarea id="fBody" placeholder="Write your note or checklist items (one per line)..."></textarea>
       <div class="modal-btns">
-        <button class="mbtn danger" id="mDel" type="button" style="display:none;">Delete</button>
-        <div style="display:flex;gap:8px;margin-left:auto;">
-          <button class="mbtn cancel" id="mCancel" type="button">Cancel</button>
-          <button class="mbtn save" id="mSave" type="button">Save</button>
-        </div>
+        <button class="mbtn cancel" id="mCancel" type="button">Cancel</button>
+        <button class="mbtn save" id="mSave" type="button">Add to Notion</button>
       </div>
     </div>
   </div>
 
 <script>
-  const STORE = 'cloneos_flyby_notes_v1';
-  const DEFAULTS = [
-    { id: 1, title: 'Quick Idea', label: 'Pinned', body: 'Drop fast sparks here before organizing them later.', pinned: true, checklist: false, archived: false },
-    { id: 2, title: 'Packing List', label: 'Checklist', items: [{ t: 'Charger', d: true }, { t: 'Earbuds', d: false }, { t: 'Adapter', d: false }], pinned: true, checklist: true, archived: false },
-    { id: 3, title: 'Reading Spark', label: 'Note', body: 'Interesting quotes or links to revisit.', pinned: false, checklist: false, archived: false },
-    { id: 4, title: 'Errands', label: 'Checklist', items: [{ t: 'Groceries', d: false }, { t: 'Coffee beans', d: true }], pinned: false, checklist: true, archived: false }
-  ];
-  let notes;
-  try { notes = JSON.parse(localStorage.getItem(STORE)) || DEFAULTS; } catch { notes = DEFAULTS; }
-  let curTab = 'all', editId = null;
+  const API = 'https://cloneos-flyby-api.rohandroid14.workers.dev';
+  const KEY_STORE = 'cloneos_flyby_access_key_v1';
+  const CACHE_STORE = 'cloneos_flyby_live_cache_v1';
 
-  function save() { try { localStorage.setItem(STORE, JSON.stringify(notes)); } catch {} }
+  function getKey() {
+    const m = (window.location.hash || '').match(/k=([a-f0-9]+)/i);
+    if (m && m[1]) {
+      try { localStorage.setItem(KEY_STORE, m[1]); } catch {}
+      return m[1];
+    }
+    try { return localStorage.getItem(KEY_STORE) || ''; } catch { return ''; }
+  }
+
+  let widgetKey = getKey();
+  let notes = [];
+  let curTab = 'all';
+  let loadedOnce = false;
+
+  try {
+    const cached = JSON.parse(localStorage.getItem(CACHE_STORE) || 'null');
+    if (Array.isArray(cached) && widgetKey) { notes = cached; loadedOnce = true; }
+  } catch {}
+
   function esc(s) { return String(s || '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
 
   const board = document.getElementById('board');
+  const refBtn = document.getElementById('refBtn');
   const modalBg = document.getElementById('modalBg');
   const fTitle = document.getElementById('fTitle'), fType = document.getElementById('fType'), fBody = document.getElementById('fBody');
-  const mDel = document.getElementById('mDel'), modalHeading = document.getElementById('modalHeading');
 
-  function openModal(note) {
-    editId = note ? note.id : null;
-    modalHeading.textContent = note ? 'Edit Note' : 'New Fly-by Note';
-    fTitle.value = note ? note.title : '';
-    fType.value = note && note.checklist ? 'checklist' : 'note';
-    fBody.value = note ? (note.checklist && note.items ? note.items.map(i => i.t).join('\n') : (note.body || '')) : '';
-    mDel.style.display = note ? 'inline-block' : 'none';
-    modalBg.classList.add('open');
-    fTitle.focus();
+  async function api(path, opts = {}) {
+    const res = await fetch(API + path, {
+      method: opts.method || 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Widget-Key': widgetKey
+      },
+      body: opts.body ? JSON.stringify(opts.body) : undefined
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return res.json();
   }
-  function closeModal() { modalBg.classList.remove('open'); }
+
+  function showLockPrompt(msg) {
+    board.innerHTML = `<div class="state-msg">
+      <div>${esc(msg || 'Private Notion widget — enter access key to connect.')}</div>
+      <div class="unlock-row">
+        <input id="keyIn" type="password" placeholder="Widget access key" />
+        <button id="keyGo" type="button">Unlock</button>
+      </div>
+    </div>`;
+    const go = () => {
+      const v = document.getElementById('keyIn').value.trim();
+      if (!v) return;
+      widgetKey = v;
+      try { localStorage.setItem(KEY_STORE, v); } catch {}
+      loadNotes();
+    };
+    document.getElementById('keyGo').onclick = go;
+    document.getElementById('keyIn').onkeydown = (e) => { if (e.key === 'Enter') go(); };
+  }
+
+  async function loadNotes() {
+    if (!widgetKey) { showLockPrompt(); return; }
+    refBtn.classList.add('spin');
+    if (!loadedOnce) board.innerHTML = '<div class="state-msg">Syncing live Fly-by Notes from Notion...</div>';
+    try {
+      const data = await api('/notes');
+      notes = Array.isArray(data.notes) ? data.notes : [];
+      loadedOnce = true;
+      try { localStorage.setItem(CACHE_STORE, JSON.stringify(notes)); } catch {}
+      render();
+    } catch (e) {
+      if (String(e.message).includes('401')) {
+        try { localStorage.removeItem(KEY_STORE); } catch {}
+        widgetKey = '';
+        showLockPrompt('Access key required to load live Fly-by Notes.');
+      } else if (!loadedOnce) {
+        board.innerHTML = '<div class="state-msg">Could not reach Notion right now. Click refresh to retry.</div>';
+      }
+    } finally {
+      refBtn.classList.remove('spin');
+    }
+  }
 
   function render() {
     const list = curTab === 'archived'
       ? notes.filter(n => n.archived)
       : notes.filter(n => !n.archived && (curTab === 'all' || (curTab === 'pinned' && n.pinned) || (curTab === 'checklist' && n.checklist)));
 
+    if (!list.length) {
+      board.innerHTML = '<div class="state-msg">No Fly-by Notes in this view yet.</div>';
+      return;
+    }
+
     board.innerHTML = list.map(n => `
-      <div class="scene"><div class="card" data-id="${n.id}">
+      <div class="scene"><div class="card" data-id="${esc(n.id)}" data-url="${esc(n.url)}">
         <div class="glare"></div>
         <div class="c-head">
           <div>
             <div class="c-title">${esc(n.title)}</div>
             <div class="c-sub">${n.pinned ? 'Pinned' : (n.checklist ? 'Checklist' : esc(n.label || 'Note'))}</div>
           </div>
-          <div class="arrow" title="Edit">&#8599;</div>
+          <a class="arrow" href="${esc(n.url)}" target="_blank" rel="noopener" title="Open in Notion">&#8599;</a>
         </div>
-        <div class="c-body">${n.checklist && n.items
-          ? n.items.map((i, idx) => `<div class="mchk${i.d ? ' done' : ''}" data-idx="${idx}"><span class="mbox${i.d ? ' on' : ''}"></span><span>${esc(i.t)}</span></div>`).join('')
-          : esc(n.body)}</div>
+        <div class="c-body">${n.items && n.items.length
+          ? n.items.map(i => `<div class="mchk${i.d ? ' done' : ''}" data-bid="${esc(i.id)}"><span class="mbox${i.d ? ' on' : ''}"></span><span>${esc(i.t)}</span></div>`).join('')
+          : esc(n.body || '')}</div>
         <div class="c-foot">
           <button class="act${n.pinned ? ' on' : ''}" data-a="pin">${n.pinned ? '&#9733; Pinned' : '&#9734; Pin'}</button>
           <button class="act" data-a="arch">${n.archived ? 'Restore' : 'Archive'}</button>
@@ -211,7 +290,8 @@
 
     board.querySelectorAll('.scene').forEach(sc => {
       const c = sc.querySelector('.card');
-      const id = Number(c.dataset.id);
+      const id = c.dataset.id;
+      const url = c.dataset.url;
       sc.addEventListener('pointermove', (e) => {
         const r = sc.getBoundingClientRect();
         const px = (e.clientX - r.left) / r.width, py = (e.clientY - r.top) / r.height;
@@ -224,27 +304,45 @@
         c.classList.remove('lifted');
         c.style.transform = 'translateY(0) rotateX(0) rotateY(0) scale(1)';
       });
+
+      // Clicking card opens the live Notion page in Side Peek
+      c.onclick = (e) => {
+        if (e.target.closest('button') || e.target.closest('.mchk') || e.target.closest('a')) return;
+        window.open(url, '_blank', 'noopener');
+      };
+
       c.querySelectorAll('.mchk').forEach(row => {
-        row.onclick = (e) => {
+        row.onclick = async (e) => {
           e.stopPropagation();
+          const bid = row.dataset.bid;
           const it = notes.find(x => x.id === id);
-          const idx = Number(row.dataset.idx);
-          if (it && it.items && it.items[idx]) { it.items[idx].d = !it.items[idx].d; save(); render(); }
+          const chk = it && it.items && it.items.find(x => x.id === bid);
+          if (!chk) return;
+          chk.d = !chk.d;
+          render();
+          try { await api('/blocks/' + bid, { method: 'PATCH', body: { checked: chk.d } }); }
+          catch { chk.d = !chk.d; render(); }
         };
       });
-      c.querySelector('[data-a="pin"]').onclick = (e) => {
+
+      c.querySelector('[data-a="pin"]').onclick = async (e) => {
         e.stopPropagation();
         const it = notes.find(x => x.id === id);
-        if (it) { it.pinned = !it.pinned; save(); render(); }
+        if (!it) return;
+        it.pinned = !it.pinned;
+        render();
+        try { await api('/notes/' + id, { method: 'PATCH', body: { pinned: it.pinned } }); }
+        catch { it.pinned = !it.pinned; render(); }
       };
-      c.querySelector('[data-a="arch"]').onclick = (e) => {
+
+      c.querySelector('[data-a="arch"]').onclick = async (e) => {
         e.stopPropagation();
         const it = notes.find(x => x.id === id);
-        if (it) { it.archived = !it.archived; save(); render(); }
-      };
-      c.onclick = () => {
-        const it = notes.find(x => x.id === id);
-        if (it) openModal(it);
+        if (!it) return;
+        it.archived = !it.archived;
+        render();
+        try { await api('/notes/' + id, { method: 'PATCH', body: { archived: it.archived } }); }
+        catch { it.archived = !it.archived; render(); }
       };
     });
   }
@@ -256,49 +354,41 @@
     document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === b));
     render();
   };
-  document.getElementById('newBtn').onclick = () => openModal(null);
-  document.getElementById('mCancel').onclick = closeModal;
-  modalBg.onclick = (e) => { if (e.target === modalBg) closeModal(); };
-  mDel.onclick = () => {
-    if (editId != null) { notes = notes.filter(x => x.id !== editId); save(); render(); }
-    closeModal();
+
+  refBtn.onclick = loadNotes;
+  document.getElementById('newBtn').onclick = () => {
+    fTitle.value = ''; fType.value = curTab === 'checklist' ? 'checklist' : 'note'; fBody.value = '';
+    modalBg.classList.add('open'); fTitle.focus();
   };
-  document.getElementById('mSave').onclick = () => {
+  document.getElementById('mCancel').onclick = () => modalBg.classList.remove('open');
+  modalBg.onclick = (e) => { if (e.target === modalBg) modalBg.classList.remove('open'); };
+
+  document.getElementById('mSave').onclick = async () => {
     const title = fTitle.value.trim() || 'Untitled';
-    const isChk = fType.value === 'checklist';
-    const raw = fBody.value.trim();
-    const lines = raw ? raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean) : [];
-    if (editId != null) {
-      const it = notes.find(x => x.id === editId);
-      if (it) {
-        it.title = title;
-        it.checklist = isChk;
-        it.label = isChk ? 'Checklist' : 'Note';
-        if (isChk) {
-          const prev = new Map((it.items || []).map(i => [i.t, i.d]));
-          it.items = lines.map(t => ({ t, d: prev.get(t) || false }));
-          delete it.body;
-        } else {
-          it.body = raw;
-          delete it.items;
-        }
-      }
-    } else {
-      notes.unshift({
-        id: Date.now(),
-        title,
-        label: isChk ? 'Checklist' : 'Note',
-        checklist: isChk,
-        pinned: curTab === 'pinned',
-        archived: false,
-        ...(isChk ? { items: lines.map(t => ({ t, d: false })) } : { body: raw })
+    const checklist = fType.value === 'checklist';
+    const body = fBody.value.trim();
+    const saveBtn = document.getElementById('mSave');
+    saveBtn.disabled = true; saveBtn.textContent = 'Saving...';
+    try {
+      const res = await api('/notes', {
+        method: 'POST',
+        body: { title, checklist, body, pinned: curTab === 'pinned' }
       });
+      if (res && res.note) {
+        notes.unshift(res.note);
+        try { localStorage.setItem(CACHE_STORE, JSON.stringify(notes)); } catch {}
+        render();
+      }
+      modalBg.classList.remove('open');
+    } catch {
+      alert('Could not save note to Notion.');
+    } finally {
+      saveBtn.disabled = false; saveBtn.textContent = 'Add to Notion';
     }
-    save();
-    render();
-    closeModal();
   };
-  render();
+
+  if (loadedOnce) render();
+  loadNotes();
 </script>
 </body>
 </html>
