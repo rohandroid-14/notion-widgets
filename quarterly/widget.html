@@ -15,24 +15,34 @@
     font-family:"Segoe UI", system-ui, -apple-system, sans-serif;
     color:#ececeb;
     font-weight:300;
+    scrollbar-width:thin;
+    scrollbar-color:rgba(245,150,56,.28) transparent;
   }
-  body { padding:10px 10px 16px; }
-  .top { display:flex; align-items:center; justify-content:flex-end; margin-bottom:8px; }
+  ::-webkit-scrollbar { width:5px; }
+  ::-webkit-scrollbar-track { background:transparent; }
+  ::-webkit-scrollbar-thumb { background:rgba(245,150,56,.22); border-radius:99px; }
+  ::-webkit-scrollbar-thumb:hover { background:rgba(245,150,56,.48); }
+
+  /* Zero top empty space — first ticket starts flush at top */
+  body { padding:2px 6px 10px; }
+  .stack { display:flex; flex-direction:column; gap:12px; }
+
+  /* Bottom-left (+) button — completely clear of Notion's top-right toolbar */
+  .bottom-bar { display:flex; align-items:center; justify-content:flex-start; margin-top:8px; padding-left:2px; }
   .plus {
     width:24px; height:24px; border-radius:50%;
-    border:1px solid rgba(245,150,56,.4); background:rgba(245,150,56,.08);
+    border:1px solid rgba(245,150,56,.44); background:rgba(245,150,56,.1);
     color:#F59638; font-size:15px; font-weight:300; line-height:1;
     display:grid; place-items:center; cursor:pointer;
     transition:background-color .2s;
   }
-  .plus:hover { background:rgba(245,150,56,.22); }
+  .plus:hover { background:rgba(245,150,56,.25); }
 
-  .stack { display:flex; flex-direction:column; gap:14px; }
-
+  /* Slightly shorter sleeker ticket (3.35:1) */
   .scene {
     position:relative;
     width:100%;
-    aspect-ratio:3 / 1;
+    aspect-ratio:3.35 / 1;
     perspective:1200px;
     cursor:pointer;
     user-select:none;
@@ -68,7 +78,6 @@
     z-index:4; pointer-events:none;
   }
 
-  /* Approved TD-1 fine dashed tear crease */
   .dash-perf {
     position:absolute; left:78%; top:8.5%; height:83%; width:8px;
     transform:translateX(-4px); z-index:8; pointer-events:none; overflow:visible;
@@ -86,30 +95,32 @@
   .content { position:absolute; inset:0; z-index:7; pointer-events:none; }
 
   .eyebrow {
-    position:absolute; left:17px; top:14px;
-    font-size:clamp(7.5px, 2vw, 9.5px);
+    position:absolute; left:16px; top:13px;
+    font-size:clamp(7.5px, 1.9vw, 9.5px);
     font-weight:400; letter-spacing:.16em; text-transform:uppercase;
     color:rgba(56, 52, 48, 0.68); white-space:nowrap;
   }
 
-  /* Approved OS-1 Oswald ExtraLight (36px fluid) positioned cleanly below eyebrow */
+  /* Auto-wrap + auto-fit container so 5+ word entries wrap cleanly and scale down */
+  .title-box {
+    position:absolute; left:16px; right:calc(22% + 18px); top:28px; bottom:12px;
+    display:flex; align-items:flex-start; overflow:hidden;
+  }
   .goal-title {
-    position:absolute; left:17px; right:25%; top:31px;
     font-family:'Oswald', sans-serif;
-    font-size:clamp(22px, 7.6vw, 36px);
-    font-weight:200; letter-spacing:0.035em; word-spacing:0.24em;
-    text-transform:uppercase; color:#140c04; line-height:1.02;
-    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+    font-weight:200; letter-spacing:0.035em; word-spacing:0.22em;
+    text-transform:uppercase; color:#140c04; line-height:1.06;
+    white-space:normal; overflow-wrap:break-word; width:100%;
   }
 
   .stub-bar {
     position:absolute; left:78%; right:0; top:0; bottom:0;
     display:grid; place-items:center; padding:10px 8px;
   }
-  .barcode { width:58%; max-width:48px; height:76%; opacity:.82; }
+  .barcode { width:58%; max-width:46px; height:76%; opacity:.82; }
 
   .edit-btn {
-    position:absolute; right:calc(22% + 16px); bottom:12px; z-index:12;
+    position:absolute; right:calc(22% + 15px); bottom:11px; z-index:12;
     width:20px; height:20px; border-radius:50%;
     border:1px solid rgba(20,12,4,.28); background:rgba(255,244,230,.32);
     color:#160e06; font-size:11px; display:grid; place-items:center;
@@ -142,10 +153,10 @@
 </style>
 </head>
 <body>
-  <div class="top">
+  <div class="stack" id="stack"></div>
+  <div class="bottom-bar">
     <button class="plus" id="addBtn" type="button" aria-label="Add quarterly goal">+</button>
   </div>
-  <div class="stack" id="stack"></div>
 
   <div class="modal-bg" id="modalBg">
     <div class="modal">
@@ -164,15 +175,22 @@
 
 <script>
   const STORE = 'cloneos_quarterly_tickets_v1';
-  const DEFAULTS = [
-    { id: 1, title: 'Finish Thesis', period: "Jan '27 - Apr '27", torn: false }
-  ];
+  const DEFAULTS = [{ id: 1, title: 'Finish Thesis', period: "Jan '27 - Apr '27", torn: false }];
   let tickets;
   try { tickets = JSON.parse(localStorage.getItem(STORE)) || DEFAULTS; } catch { tickets = DEFAULTS; }
   let editId = null;
 
   function save() { try { localStorage.setItem(STORE, JSON.stringify(tickets)); } catch {} }
   function esc(s) { return String(s || '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+  function fitText(el, box, maxPx, minPx) {
+    if (!box.clientHeight || !box.clientWidth) return;
+    let sz = maxPx;
+    el.style.fontSize = sz + 'px';
+    while (sz > minPx && (el.scrollHeight > box.clientHeight + 1 || el.scrollWidth > box.clientWidth + 1)) {
+      sz -= 1;
+      el.style.fontSize = sz + 'px';
+    }
+  }
 
   const BARCODE = `
     <svg class="barcode" viewBox="0 0 48 112" preserveAspectRatio="none" fill="#160e06">
@@ -237,7 +255,7 @@
   const stackEl = document.getElementById('stack');
   const modalBg = document.getElementById('modalBg'), fTitle = document.getElementById('fTitle'), fPeriod = document.getElementById('fPeriod');
   const mDel = document.getElementById('mDel'), modalHead = document.getElementById('modalHead');
-  let runners = [], observers = [];
+  let runners = [], observers = [], fitters = [];
 
   function openModal(item) {
     editId = item ? item.id : null;
@@ -252,8 +270,7 @@
 
   function renderAll() {
     observers.forEach(o => o.disconnect());
-    observers = [];
-    runners = [];
+    observers = []; runners = []; fitters = [];
     stackEl.innerHTML = '';
 
     tickets.forEach((item, idx) => {
@@ -269,7 +286,7 @@
             <div class="spot"></div>
             <div class="content">
               <div class="eyebrow">${num} // Quarterly goal // ${esc(item.period)}</div>
-              <div class="goal-title">${esc(item.title)}</div>
+              <div class="title-box"><div class="goal-title">${esc(item.title)}</div></div>
             </div>
           </div>
           <div class="half stub-half">
@@ -290,6 +307,8 @@
       const ticket = scene.querySelector('.tilt-wrap');
       const mainHalf = scene.querySelector('.main-half');
       const stubHalf = scene.querySelector('.stub-half');
+      const titleBox = scene.querySelector('.title-box');
+      const titleEl = scene.querySelector('.goal-title');
       const spots = [...scene.querySelectorAll('.spot')];
       const gls = [...scene.querySelectorAll('canvas.gl')].map(initGL).filter(Boolean);
       const dotCvs = [...scene.querySelectorAll('canvas.dots')];
@@ -297,6 +316,12 @@
 
       let dw = 1, dh = 1, ddpr = 1, dots = [], sealTimer = null;
       const st = { inside: false, has: false, tx: 0, ty: 0, cx: 0, cy: 0, vx: 0, vy: 0, tRx: 0, tRy: 0, cRx: 0, cRy: 0, tSc: 1, cSc: 1, tOx: 0, tOy: 0, cOx: 0, cOy: 0 };
+
+      const doFit = () => {
+        const maxSz = Math.min(36, Math.max(20, Math.round(dw * 0.088)));
+        fitText(titleEl, titleBox, maxSz, 13);
+      };
+      fitters.push(doFit);
 
       function updateClips(split) {
         const r = scene.getBoundingClientRect();
@@ -334,6 +359,7 @@
           dotCtxs[i].setTransform(ddpr, 0, 0, ddpr, 0, 0);
         });
         buildDots();
+        doFit();
       }
       resize();
       const ro = new ResizeObserver(resize);
@@ -442,6 +468,9 @@
   };
 
   renderAll();
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => fitters.forEach(fn => fn()));
+  }
   const start = performance.now();
   function loop(now) {
     const t = (now - start) * 0.00042;

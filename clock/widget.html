@@ -19,40 +19,40 @@
     flex-direction:column;
     justify-content:center;
     align-items:center;
-    gap:14px;
-    padding:12px 10px;
+    gap:10px;
+    padding:8px 6px;
   }
 
-  /* Dominant Clock & Date above */
-  .clock-orig { text-align:center; }
+  /* Proportionally larger Clock & Date filling full width */
+  .clock-orig { width:100%; text-align:center; }
   .clock-orig .time {
-    font-size:clamp(36px, 16vw, 52px);
+    font-size:clamp(42px, 21vw, 72px);
     font-weight:400;
     letter-spacing:.5px;
-    line-height:1;
+    line-height:.98;
     font-variant-numeric:tabular-nums;
     color:var(--fg);
   }
   .clock-orig .ampm {
-    font-size:.36em;
+    font-size:.34em;
     font-weight:400;
     margin-left:5px;
     color:var(--fg);
   }
   .clock-orig .date {
-    margin-top:7px;
-    font-size:clamp(14px, 6vw, 16.5px);
+    margin-top:6px;
+    font-size:clamp(16px, 7.2vw, 22px);
     font-weight:600;
     color:var(--fg);
   }
 
-  /* Compact Smoked Obsidian Glass Calendar underneath */
+  /* Full-width Smoked Obsidian Glass Calendar (minimal wasted space) */
   .cal-box {
     position:relative;
     width:100%;
-    max-width:210px;
+    max-width:340px;
     border-radius:15px;
-    padding:10px 10px 8px;
+    padding:11px 11px 9px;
     background:linear-gradient(155deg, rgba(255,255,255,.085) 0%, rgba(255,255,255,.026) 62%, rgba(245,150,56,.085) 100%);
     border:1px solid rgba(255,255,255,.12);
     box-shadow:inset 0 1px 0 rgba(255,255,255,.15), 0 12px 24px rgba(0,0,0,.45);
@@ -63,58 +63,60 @@
   .cal-box::before {
     content:"";
     position:absolute;
-    left:-15%; right:-15%; bottom:-40px; height:78px;
+    left:-15%; right:-15%; bottom:-40px; height:84px;
     background:radial-gradient(ellipse at 50% 100%, rgba(245,150,56,.26), transparent 72%);
     pointer-events:none;
   }
   .cal-head {
     position:relative; z-index:2;
     display:flex; align-items:center; justify-content:space-between;
-    margin-bottom:7px; padding:0 2px;
+    margin-bottom:8px; padding:0 3px;
   }
+  /* Strictly smaller than the date above */
   .cal-month {
-    font-size:11.5px;
+    font-size:clamp(12px, 4.6vw, 15px);
     font-weight:500;
     color:var(--fg);
     letter-spacing:.02em;
     transition:opacity .3s;
   }
-  .cal-nav { display:flex; gap:3px; }
+  .cal-nav { display:flex; gap:4px; }
   .cal-nav button {
-    width:20px; height:20px; border-radius:50%;
-    border:1px solid rgba(255,255,255,.1);
+    width:24px; height:24px; border-radius:50%;
+    border:1px solid rgba(255,255,255,.11);
     background:rgba(255,255,255,.05);
-    color:rgba(245,150,56,.85);
-    font-size:12px; line-height:1;
+    color:rgba(245,150,56,.88);
+    font-size:14px; line-height:1;
     display:grid; place-items:center; cursor:pointer;
     transition:background-color .25s, border-color .25s, transform .2s;
   }
-  .cal-nav button:hover { background:rgba(245,150,56,.18); border-color:rgba(245,150,56,.45); }
+  .cal-nav button:hover { background:rgba(245,150,56,.2); border-color:rgba(245,150,56,.48); }
   .cal-nav button:active { transform:scale(.9); }
 
   .wds {
     position:relative; z-index:2;
-    display:grid; grid-template-columns:repeat(7,1fr); gap:1px;
-    text-align:center; margin-bottom:3px;
+    display:grid; grid-template-columns:repeat(7,1fr); gap:2px;
+    text-align:center; margin-bottom:4px;
   }
-  .wd { font-size:9px; font-weight:500; color:rgba(255,255,255,.42); }
+  .wd { font-size:clamp(9.5px, 3.6vw, 11.5px); font-weight:500; color:rgba(255,255,255,.44); }
 
-  .grid-viewport { position:relative; z-index:2; overflow:hidden; min-height:130px; }
+  .grid-viewport { position:relative; z-index:2; overflow:hidden; min-height:168px; }
   .days-grid {
-    display:grid; grid-template-columns:repeat(7,1fr); gap:1px;
+    display:grid; grid-template-columns:repeat(7,1fr); gap:2px;
     text-align:center; will-change:transform, opacity;
   }
   .day {
     aspect-ratio:1;
     display:flex; align-items:center; justify-content:center;
-    font-size:10.5px; font-weight:400; color:#dcdcd9;
-    border-radius:6px;
+    font-size:clamp(11px, 4.2vw, 14px);
+    font-weight:400; color:#e0e0dd;
+    border-radius:7px;
     transition:background-color .2s;
   }
   .day:hover:not(.empty):not(.today) { background:rgba(255,255,255,.08); }
   .day.today {
     background:var(--fg); color:#191919; font-weight:700;
-    box-shadow:0 2px 10px rgba(245,150,56,.4);
+    box-shadow:0 2px 10px rgba(245,150,56,.42);
   }
 </style>
 </head>
@@ -137,11 +139,9 @@
     <div class="grid-viewport" id="vp"><div class="days-grid"></div></div>
   </div>
 <script>
-  let today = new Date();
-  let y = today.getFullYear(), m = today.getMonth(), busy = false;
+  let today = new Date(), y = today.getFullYear(), m = today.getMonth(), busy = false;
   let lastDayKey = today.toDateString();
-  const moEl = document.getElementById('mo');
-  const vp = document.getElementById('vp');
+  const moEl = document.getElementById('mo'), vp = document.getElementById('vp');
 
   function buildDays(yr, mn) {
     const now = new Date();
@@ -155,67 +155,40 @@
     }
     return html;
   }
-
-  function setMo() {
-    moEl.textContent = new Date(y, m, 1).toLocaleDateString('en-US', { month:'long', year:'numeric' });
-  }
+  function setMo() { moEl.textContent = new Date(y, m, 1).toLocaleDateString('en-US', { month:'long', year:'numeric' }); }
 
   function tick() {
-    const d = new Date();
-    let h = d.getHours();
-    const min = String(d.getMinutes()).padStart(2, '0');
-    const ap = h >= 12 ? 'PM' : 'AM';
-    h = h % 12 || 12;
+    const d = new Date(); let h = d.getHours(); const min = String(d.getMinutes()).padStart(2, '0');
+    const ap = h >= 12 ? 'PM' : 'AM'; h = h % 12 || 12;
     document.getElementById('t').textContent = `${h}:${min}`;
     document.getElementById('ap').textContent = ap;
     document.getElementById('d').textContent = d.toLocaleDateString('en-US', { weekday:'long', month:'short', day:'numeric' });
     const dayKey = d.toDateString();
     if (dayKey !== lastDayKey) {
-      lastDayKey = dayKey;
-      today = d;
-      if (y === d.getFullYear() && m === d.getMonth()) {
-        vp.querySelector('.days-grid').innerHTML = buildDays(y, m);
-      }
+      lastDayKey = dayKey; today = d;
+      if (y === d.getFullYear() && m === d.getMonth()) vp.querySelector('.days-grid').innerHTML = buildDays(y, m);
     }
   }
-  tick();
-  setInterval(tick, 1000);
-  setMo();
+  tick(); setInterval(tick, 1000); setMo();
   vp.querySelector('.days-grid').innerHTML = buildDays(y, m);
 
   function go(dir) {
-    if (busy) return;
-    busy = true;
-    m += dir;
-    if (m < 0) { m = 11; y--; }
-    else if (m > 11) { m = 0; y++; }
-    const oldG = vp.querySelector('.days-grid');
-    const newG = document.createElement('div');
-    newG.className = 'days-grid';
-    newG.innerHTML = buildDays(y, m);
-    newG.style.position = 'absolute';
-    newG.style.inset = '0';
-    newG.style.transform = `translateX(${dir * 34}px)`;
-    newG.style.opacity = '0';
-    vp.appendChild(newG);
-    moEl.style.opacity = '0';
+    if (busy) return; busy = true; m += dir;
+    if (m < 0) { m = 11; y--; } else if (m > 11) { m = 0; y++; }
+    const oldG = vp.querySelector('.days-grid'), newG = document.createElement('div');
+    newG.className = 'days-grid'; newG.innerHTML = buildDays(y, m);
+    newG.style.position = 'absolute'; newG.style.inset = '0';
+    newG.style.transform = `translateX(${dir * 34}px)`; newG.style.opacity = '0';
+    vp.appendChild(newG); moEl.style.opacity = '0';
     setTimeout(() => { setMo(); moEl.style.opacity = '1'; }, 130);
     requestAnimationFrame(() => {
       const ease = 'cubic-bezier(.77, 0, .18, 1)';
       oldG.style.transition = `transform .44s ${ease}, opacity .36s ${ease}`;
       newG.style.transition = `transform .44s ${ease}, opacity .44s ${ease}`;
-      oldG.style.transform = `translateX(${-dir * 34}px)`;
-      oldG.style.opacity = '0';
-      newG.style.transform = 'translateX(0)';
-      newG.style.opacity = '1';
+      oldG.style.transform = `translateX(${-dir * 34}px)`; oldG.style.opacity = '0';
+      newG.style.transform = 'translateX(0)'; newG.style.opacity = '1';
     });
-    setTimeout(() => {
-      oldG.remove();
-      newG.style.position = '';
-      newG.style.inset = '';
-      newG.style.transition = '';
-      busy = false;
-    }, 460);
+    setTimeout(() => { oldG.remove(); newG.style.position = ''; newG.style.inset = ''; newG.style.transition = ''; busy = false; }, 460);
   }
   document.getElementById('prev').onclick = () => go(-1);
   document.getElementById('next').onclick = () => go(1);

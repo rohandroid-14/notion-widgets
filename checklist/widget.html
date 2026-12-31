@@ -11,8 +11,15 @@
     background:#191919;
     font-family:"Segoe UI", system-ui, -apple-system, sans-serif;
     color:#ececeb;
+    scrollbar-width:thin;
+    scrollbar-color:rgba(245,150,56,.28) transparent;
   }
-  body { padding:8px; }
+  ::-webkit-scrollbar { width:5px; }
+  ::-webkit-scrollbar-track { background:transparent; }
+  ::-webkit-scrollbar-thumb { background:rgba(245,150,56,.22); border-radius:99px; }
+  ::-webkit-scrollbar-thumb:hover { background:rgba(245,150,56,.48); }
+
+  body { padding:4px 6px 10px; }
   .stack-wrap { position:relative; padding-bottom:8px; width:100%; }
   .stack-wrap::before, .stack-wrap::after {
     content:""; position:absolute; height:14px; border-radius:0 0 14px 14px;
@@ -27,7 +34,7 @@
     box-shadow:0 10px 22px rgba(0,0,0,.45);
   }
   .hdr {
-    padding:10px 12px; display:flex; align-items:center; justify-content:space-between;
+    padding:9px 12px; display:flex; align-items:center; justify-content:space-between;
     font-size:12px; background:rgba(245,150,56,.74); color:#191919;
     border-bottom:1px dashed rgba(25,25,25,.28);
   }
@@ -44,11 +51,11 @@
   }
   .rst:hover { background:rgba(25,25,25,.25); }
 
-  .body { padding:10px; }
-  .list { position:relative; display:flex; flex-direction:column; gap:6px; }
+  .body { padding:9px; }
+  .list { position:relative; display:flex; flex-direction:column; gap:5px; }
   .task {
     position:relative; display:flex; align-items:center; gap:8px;
-    padding:8px 9px; border-radius:11px;
+    padding:7px 9px; border-radius:10px;
     background:rgba(255,255,255,.035); border:1px solid rgba(255,255,255,.06);
     user-select:none; touch-action:none;
     transition:transform .36s cubic-bezier(.22, 1, .36, 1), background-color .28s, border-color .25s, box-shadow .25s;
@@ -103,7 +110,7 @@
   .del:hover { color:#F59638; background:rgba(245,150,56,.12); }
 
   .add {
-    display:flex; gap:6px; margin-top:9px; padding-top:9px;
+    display:flex; gap:6px; margin-top:8px; padding-top:8px;
     border-top:1px dashed rgba(255,255,255,.07);
   }
   .add input {
@@ -179,7 +186,7 @@
         e.preventDefault();
         const all = [...listEl.querySelectorAll('.task')];
         const fromIdx = all.indexOf(el), rects = all.map(n => n.getBoundingClientRect());
-        const rowStep = rects.length > 1 ? (rects[1].top - rects[0].top) : (rects[0].height + 6);
+        const rowStep = rects.length > 1 ? (rects[1].top - rects[0].top) : (rects[0].height + 5);
         const startY = e.clientY;
         let targetIdx = fromIdx;
         el.classList.add('is-floating');

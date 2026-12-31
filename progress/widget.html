@@ -20,398 +20,466 @@
     justify-content: center;
     padding: 8px 6px;
   }
-  .wrap {
-    width: 100%;
-    max-width: 420px;
-  }
-  .rows {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .row {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-  }
+  .wrap { width: 100%; max-width: 260px; }
+  .rows { display: flex; flex-direction: column; gap: 7px; }
+  .row { display: flex; align-items: center; gap: 9px; }
+
+  /* Stubbier 3:1 length-to-height ratio */
   .bar-shell {
     position: relative;
     flex: 1;
-    height: 52px;
+    aspect-ratio: 3 / 1;
     cursor: default;
   }
-  canvas {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    display: block;
-  }
+  canvas.bg-dots, canvas.fg-gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  canvas.bg-dots { pointer-events: none; z-index: 1; }
+  canvas.fg-gl { z-index: 2; }
+
   .meta {
-    width: 48px;
-    flex-shrink: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    justify-content: center;
-    line-height: 1.2;
-    opacity: 1;
-    filter: brightness(1.16);
-    transition: opacity .35s var(--ease), filter .35s var(--ease);
+    width: 48px; flex-shrink: 0; display: flex; flex-direction: column; line-height: 1.2;
+    opacity: 1; filter: brightness(1.14);
+    transition: opacity .3s var(--ease), filter .3s var(--ease);
   }
-  /* Bright by default when cursor is outside; dim non-hovered bars when cursor enters */
-  .wrap.any-hover .meta { opacity: .58; filter: brightness(.92); }
+  .wrap.any-hover .meta { opacity: .55; filter: brightness(.88); }
   .wrap.any-hover .row.lit .meta { opacity: 1; filter: brightness(1.18); }
-  .meta .name { font-size: 10.5px; color: rgba(245, 150, 56, .8); font-weight: 500; letter-spacing: .02em; }
-  .meta .pct { font-size: 12.5px; color: var(--acc); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .meta .name { font-size: 10.5px; color: rgba(245, 150, 56, .8); font-weight: 500; }
+  .meta .pct { font-size: 13px; color: var(--acc); font-weight: 600; font-variant-numeric: tabular-nums; }
 </style>
 </head>
 <body>
-  <div class="wrap" id="wrap">
-    <div class="rows" id="rows"></div>
-  </div>
+  <div class="wrap" id="wrap"><div class="rows" id="rows"></div></div>
 <script>
-  function computeMetrics() {
-    const now = new Date();
-    const yStart = new Date(now.getFullYear(), 0, 1);
-    const yEnd = new Date(now.getFullYear() + 1, 0, 1);
-    const mStart = new Date(now.getFullYear(), now.getMonth(), 1);
-    const mEnd = new Date(now.getFullYear(), now.getMonth() + 1, 1);
-    const dow = (now.getDay() + 6) % 7; // week starts Monday
-    const wStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dow);
-    const wEnd = new Date(wStart.getTime() + 7 * 86400000);
-    const dStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const dEnd = new Date(dStart.getTime() + 86400000);
-    return [
-      { label: 'Year',  pct: ((now - yStart) / (yEnd - yStart)) * 100 },
-      { label: 'Month', pct: ((now - mStart) / (mEnd - mStart)) * 100 },
-      { label: 'Week',  pct: ((now - wStart) / (wEnd - wStart)) * 100 },
-      { label: 'Day',   pct: ((now - dStart) / (dEnd - dStart)) * 100 }
-    ];
-  }
+  // Finalized leftward-gravity marble DotGrid parameters
+  const CFG = {
+    dotSize: 1.9,
+    gap: 1.8,
+    jitter: 0,
+    proximity: 20,
+    strength: 1.8,
+    bounce: 0.96,
+    tension: 0.16,
+    returnDuration: 1.35,
+    swell: 0.4,
+    stretch: 0,
+    glow: 0,
+    shockStrength: 5
+  };
 
-  const wrapEl = document.getElementById('wrap');
-  const rowsEl = document.getElementById('rows');
-  const sims = [];
-  let hoveredIdx = -1;
+  // Official React Bits DotGrid WebGL2 instanced shaders
+  const VERTEX = `#version 300 es
+  precision highp float;
+  layout(location = 0) in vec2 aCorner;
+  layout(location = 1) in vec4 aMotion;
+  layout(location = 2) in vec2 aState;
+  uniform vec2 uResolution;
+  uniform float uSize;
+  uniform float uSwell;
+  uniform float uStretch;
+  uniform float uGlow;
+  out vec2 vLocal;
+  out float vLength;
+  out float vRadius;
+  out float vEnergy;
+  void main() {
+    float energy = aState.x;
+    float radius = 0.5 * uSize * aState.y * (1.0 + uSwell * energy);
+    float speed = length(aMotion.zw);
+    float angle = speed > 0.001 ? atan(aMotion.w, aMotion.z) : 0.0;
+    float axis = floor(angle / 1.5707963 + 0.5) * 1.5707963;
+    angle = axis + (angle - axis) * smoothstep(8.0, 70.0, speed);
+    vec2 dir = vec2(cos(angle), sin(angle));
+    float halfLength = min(uSize * 2.0, speed * uStretch * 0.02);
+    float pad = radius * (1.0 + uGlow * energy * 2.5) + 2.0;
+    vec2 local = aCorner * vec2(halfLength + pad, pad);
+    vec2 point = aMotion.xy + dir * local.x + vec2(-dir.y, dir.x) * local.y;
+    vLocal = local; vLength = halfLength; vRadius = radius; vEnergy = energy;
+    vec2 clip = point / uResolution * 2.0 - 1.0;
+    gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
+  }`;
 
-  // All 4 bars bright (1.22) when cursor is outside; dim non-hovered bars (0.62) when hovering inside
-  function setHover(idx) {
-    hoveredIdx = idx;
-    wrapEl.classList.toggle('any-hover', idx !== -1);
-    for (let i = 0; i < sims.length; i++) {
-      const s = sims[i];
-      s.row.classList.toggle('lit', i === idx);
-      s.targetGlow = (idx === -1 || i === idx) ? 1.22 : 0.62;
-      s.wake();
-    }
-  }
+  const FRAGMENT = `#version 300 es
+  precision highp float;
+  in vec2 vLocal;
+  in float vLength;
+  in float vRadius;
+  in float vEnergy;
+  uniform vec3 uBase;
+  uniform vec3 uActive;
+  uniform float uGlow;
+  uniform float uOpacity;
+  out vec4 outColor;
+  void main() {
+    float d = length(vec2(max(abs(vLocal.x) - vLength, 0.0), vLocal.y)) - vRadius;
+    float aa = max(fwidth(d), 0.0001);
+    float body = clamp(0.5 - d / aa, 0.0, 1.0);
+    float halo = uGlow * vEnergy * 0.5 * exp(-max(d, 0.0) / max(vRadius * 1.3, 0.6));
+    float alpha = (body + (1.0 - body) * halo) * uOpacity;
+    vec3 color = mix(uBase, uActive, clamp(vEnergy * 1.25, 0.0, 1.0));
+    outColor = vec4(color * alpha, alpha);
+  }`;
 
-  wrapEl.addEventListener('pointerleave', () => setHover(-1));
-
+  const smootherstep = t => { const x = Math.min(1, Math.max(0, t)); return x * x * x * (x * (x * 6 - 15) + 10); };
   function inRoundedRect(x, y, rx, ry, rw, rh, rad) {
     const cx = Math.max(rx + rad, Math.min(rx + rw - rad, x));
     const cy = Math.max(ry + rad, Math.min(ry + rh - rad, y));
     return (x - cx) * (x - cx) + (y - cy) * (y - cy) <= rad * rad;
   }
 
-  const initial = computeMetrics();
-  initial.forEach((item, idx) => {
+  function computeMetrics() {
+    const now = new Date();
+    const yS = new Date(now.getFullYear(), 0, 1), yE = new Date(now.getFullYear() + 1, 0, 1);
+    const mS = new Date(now.getFullYear(), now.getMonth(), 1), mE = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+    const dow = (now.getDay() + 6) % 7;
+    const wS = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dow), wE = new Date(wS.getTime() + 7 * 86400000);
+    const dS = new Date(now.getFullYear(), now.getMonth(), now.getDate()), dE = new Date(dS.getTime() + 86400000);
+    return [
+      { label: 'Year',  pct: ((now - yS) / (yE - yS)) * 100 },
+      { label: 'Month', pct: ((now - mS) / (mE - mS)) * 100 },
+      { label: 'Week',  pct: ((now - wS) / (wE - wS)) * 100 },
+      { label: 'Day',   pct: ((now - dS) / (dE - dS)) * 100 }
+    ];
+  }
+
+  const wrapEl = document.getElementById('wrap');
+  const rowsEl = document.getElementById('rows');
+  const bars = [];
+  let hoveredIdx = -1;
+
+  function setHover(idx) {
+    hoveredIdx = idx;
+    wrapEl.classList.toggle('any-hover', idx !== -1);
+    bars.forEach((b, i) => {
+      b.row.classList.toggle('lit', i === idx);
+      b.targetOpacity = (idx === -1 || i === idx) ? 1.0 : 0.56;
+      b.wake();
+    });
+  }
+  wrapEl.addEventListener('pointerleave', () => setHover(-1));
+
+  computeMetrics().forEach((item, idx) => {
     const row = document.createElement('div');
     row.className = 'row';
     row.innerHTML = `
-      <div class="bar-shell"><canvas></canvas></div>
+      <div class="bar-shell">
+        <canvas class="bg-dots"></canvas>
+        <canvas class="fg-gl"></canvas>
+      </div>
       <div class="meta">
         <span class="name">${item.label}</span>
         <span class="pct">${Math.max(0, Math.min(100, item.pct)).toFixed(1)}%</span>
-      </div>
-    `;
+      </div>`;
     rowsEl.appendChild(row);
 
     const shell = row.querySelector('.bar-shell');
     const pctEl = row.querySelector('.pct');
-    const canvas = row.querySelector('canvas');
-    const ctx = canvas.getContext('2d', { alpha: true });
-    const bgCanvas = document.createElement('canvas');
-    const bgCtx = bgCanvas.getContext('2d');
+    const bgCv = row.querySelector('canvas.bg-dots');
+    const bgCtx = bgCv.getContext('2d');
+    const cv = row.querySelector('canvas.fg-gl');
+    const gl = cv.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false });
+    if (!gl) return;
 
-    const mouse = { x: 0, y: 0, vx: 0, vy: 0, active: false, hasPrev: false };
+    const compile = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+    const prog = gl.createProgram();
+    gl.attachShader(prog, compile(gl.VERTEX_SHADER, VERTEX));
+    gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FRAGMENT));
+    gl.linkProgram(prog);
 
-    let pctClamped = Math.max(3, Math.min(100, item.pct));
-    let w = 0, h = 0, dpr = 1;
-    let count = 0;
-    let hx, hy, px, py, vx, vy, bucket;
-    let nL, nR, nU, nD;
-    let settled = true;
-    let glow = 1.22; // bright by default!
+    const U = {};
+    ['uResolution','uSize','uSwell','uStretch','uGlow','uBase','uActive','uOpacity'].forEach(n => U[n] = gl.getUniformLocation(prog, n));
 
-    const sim = {
-      row,
-      targetGlow: 1.22,
-      wake() { settled = false; },
-      setPct(nextPct) {
-        const clamped = Math.max(3, Math.min(100, nextPct));
-        pctEl.textContent = Math.max(0, Math.min(100, nextPct)).toFixed(1) + '%';
-        if (Math.abs(clamped - pctClamped) > 0.25) {
-          pctClamped = clamped;
-          init();
-        }
-      },
-      step(dt) { if (!settled) draw(false, dt); }
-    };
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    const cornerBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, cornerBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    const instBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, instBuf);
+    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 24, 0); gl.vertexAttribDivisor(1, 1);
+    gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 2, gl.FLOAT, false, 24, 16); gl.vertexAttribDivisor(2, 1);
+    gl.bindVertexArray(null);
 
-    function init() {
+    let pct = Math.max(4, Math.min(100, item.pct));
+    const view = { w: 1, h: 1, dpr: 1 };
+    let cell = CFG.dotSize + CFG.gap, count = 0;
+    let neighbors;
+    let rest, offset, velocity, force, nextV, wave, energy, instances;
+    const pointer = { x: 0, y: 0, vx: 0, vy: 0, time: 0, inside: false, presence: 0 };
+    const shocks = [];
+    let opacity = 1.0, raf = 0, last = 0;
+
+    function rebuild() {
       const rect = shell.getBoundingClientRect();
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
-      w = rect.width;
-      h = rect.height;
-      if (w < 10 || h < 10) return;
+      view.dpr = Math.min(window.devicePixelRatio || 1, 2);
+      view.w = Math.max(10, Math.round(rect.width));
+      view.h = Math.max(10, Math.round(rect.height));
+      cv.width = Math.round(view.w * view.dpr); cv.height = Math.round(view.h * view.dpr);
+      bgCv.width = cv.width; bgCv.height = cv.height;
+      bgCtx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+      bgCtx.clearRect(0, 0, view.w, view.h);
 
-      canvas.width = Math.round(w * dpr);
-      canvas.height = Math.round(h * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const padY = 4, innerH = view.h - padY * 2, rad = 11;
+      cell = Math.max(2.0, CFG.dotSize + CFG.gap);
+      const dxCol = cell * 0.866;
+      const dyRow = cell;
+      const cols = Math.max(1, Math.floor((view.w - 4) / dxCol)) + 1;
+      const rowsN = Math.max(1, Math.floor((innerH - 4) / dyRow)) + 1;
+      const xStart = 2.6, yStart = padY + 2.4;
+      const fillEnd = xStart + (view.w - 5.2) * (pct / 100);
 
-      bgCanvas.width = canvas.width;
-      bgCanvas.height = canvas.height;
-      bgCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      bgCtx.clearRect(0, 0, w, h);
+      const gridToActive = new Int32Array(cols * rowsN).fill(-1);
+      const pts = [];
+      bgCtx.fillStyle = 'rgba(176, 176, 174, 0.16)';
+      bgCtx.beginPath();
+      const bgR = CFG.dotSize * 0.45;
 
-      const topPad = 6;
-      const innerH = h - topPad * 2;
-      const innerW = w;
-      const rad = 9;
-      const step = 2.55;
-      const margin = 2.0;
+      for (let c = 0; c < cols; c++) {
+        const colBaseX = xStart + c * dxCol;
+        const staggerY = (c % 2) * (dyRow * 0.5);
+        for (let r = 0; r < rowsN; r++) {
+          const px = colBaseX;
+          const py = yStart + r * dyRow + staggerY;
+          if (!inRoundedRect(px, py, 1.4, padY + 1.4, view.w - 2.8, innerH - 2.8, rad)) continue;
 
-      const x0 = margin;
-      const y0 = topPad + margin;
-      const usableW = innerW - margin * 2;
-      const usableH = innerH - margin * 2;
-      const fillEnd = x0 + usableW * (pctClamped / 100);
+          bgCtx.moveTo(px + bgR, py);
+          bgCtx.arc(px, py, bgR, 0, Math.PI * 2);
 
-      const cols = Math.max(1, Math.floor(usableW / step) + 1);
-      const rowsN = Math.max(1, Math.floor(usableH / step) + 1);
-      const gridIdx = new Int32Array(cols * rowsN).fill(-1);
+          const ny = (py - (padY + innerH * 0.5)) / (innerH * 0.5);
+          const surfaceWave = pct < 99.2
+            ? ((1 - ny * ny) * 1.9 + Math.sin(py * 0.36 + idx * 2.1) * 1.0)
+            : 0;
 
-      const tmpX = [], tmpY = [], tmpB = [];
-      const greyShades = ['rgba(176,176,174,0.12)', 'rgba(176,176,174,0.16)', 'rgba(176,176,174,0.20)'];
-      const bgBuckets = [[], [], []];
-
-      for (let r = 0; r < rowsN; r++) {
-        const yPos = y0 + r * step;
-        const hexOff = (r % 2) * (step * 0.5);
-        const ny = (yPos - (topPad + innerH * 0.5)) / (innerH * 0.5);
-        const meniscus = pctClamped < 99.2 ? (1 - ny * ny) * 2.2 : 0;
-
-        for (let c = 0; c < cols; c++) {
-          const xPos = x0 + c * step + hexOff;
-          if (!inRoundedRect(xPos, yPos, 1, topPad + 1, innerW - 2, innerH - 2, rad)) continue;
-
-          bgBuckets[(c * 13 + r * 29) % 3].push(xPos, yPos);
-
-          if (xPos <= fillEnd + meniscus) {
-            const id = tmpX.length;
-            gridIdx[r * cols + c] = id;
-            tmpX.push(xPos);
-            tmpY.push(yPos);
-            tmpB.push((c * 17 + r * 31) % 3);
+          if (px <= fillEnd + surfaceWave) {
+            gridToActive[c * rowsN + r] = pts.length / 2;
+            pts.push(px, py);
           }
         }
       }
+      bgCtx.fill();
 
-      for (let b = 0; b < 3; b++) {
-        bgCtx.fillStyle = greyShades[b];
-        bgCtx.beginPath();
-        const arr = bgBuckets[b];
-        for (let i = 0; i < arr.length; i += 2) {
-          bgCtx.moveTo(arr[i] + 0.76, arr[i + 1]);
-          bgCtx.arc(arr[i], arr[i + 1], 0.76, 0, Math.PI * 2);
-        }
-        bgCtx.fill();
-      }
+      count = pts.length / 2;
+      rest = new Float32Array(pts);
+      offset = new Float32Array(count * 2);
+      velocity = new Float32Array(count * 2);
+      force = new Float32Array(count * 2);
+      nextV = new Float32Array(count * 2);
+      wave = new Float32Array(count * 4);
+      energy = new Float32Array(count);
+      instances = new Float32Array(count * 6);
 
-      count = tmpX.length;
-      hx = new Float32Array(count);
-      hy = new Float32Array(count);
-      px = new Float32Array(count);
-      py = new Float32Array(count);
-      vx = new Float32Array(count);
-      vy = new Float32Array(count);
-      bucket = new Uint8Array(count);
-      nL = new Int32Array(count).fill(-1);
-      nR = new Int32Array(count).fill(-1);
-      nU = new Int32Array(count).fill(-1);
-      nD = new Int32Array(count).fill(-1);
-
-      for (let r = 0; r < rowsN; r++) {
-        for (let c = 0; c < cols; c++) {
-          const id = gridIdx[r * cols + c];
+      neighbors = new Int32Array(count * 6).fill(-1);
+      for (let c = 0; c < cols; c++) {
+        const odd = c % 2;
+        const nOffsets = odd
+          ? [[0,-1],[0,1],[-1,0],[-1,1],[1,0],[1,1]]
+          : [[0,-1],[0,1],[-1,-1],[-1,0],[1,-1],[1,0]];
+        for (let r = 0; r < rowsN; r++) {
+          const id = gridToActive[c * rowsN + r];
           if (id === -1) continue;
-          hx[id] = px[id] = tmpX[id];
-          hy[id] = py[id] = tmpY[id];
-          bucket[id] = tmpB[id];
-          if (c > 0) nL[id] = gridIdx[r * cols + c - 1];
-          if (c + 1 < cols) nR[id] = gridIdx[r * cols + c + 1];
-          if (r > 0) nU[id] = gridIdx[(r - 1) * cols + c];
-          if (r + 1 < rowsN) nD[id] = gridIdx[(r + 1) * cols + c];
-        }
-      }
-
-      settled = false;
-      draw(true, 1);
-    }
-
-    function draw(forceStatic, dt) {
-      ctx.clearRect(0, 0, w, h);
-
-      const dGlow = sim.targetGlow - glow;
-      let glowMoving = false;
-      if (Math.abs(dGlow) > 0.005) {
-        glow += dGlow * Math.min(1, 0.14 * dt);
-        glowMoving = true;
-      } else {
-        glow = sim.targetGlow;
-      }
-
-      ctx.globalAlpha = Math.max(0.75, Math.min(1.15, glow));
-      ctx.drawImage(bgCanvas, 0, 0, w, h);
-      ctx.globalAlpha = 1;
-
-      let anyMoving = glowMoving;
-      if (!forceStatic) {
-        const R = 28;
-        const R2 = R * R;
-        const invR = 1 / R;
-        const mActive = mouse.active && (Math.abs(mouse.vx) > 0.04 || Math.abs(mouse.vy) > 0.04);
-        const mx = mouse.x, my = mouse.y, mvx = mouse.vx, mvy = mouse.vy;
-        const damp = Math.pow(0.942, dt);
-        const kHome = 0.028 * dt;
-        const kNeigh = 0.24 * dt;
-        const kDrag = 0.34 * dt;
-
-        for (let i = 0; i < count; i++) {
-          const ux = px[i] - hx[i];
-          const uy = py[i] - hy[i];
-          let fx = -ux * kHome;
-          let fy = -uy * kHome;
-
-          let sumUx = 0, sumUy = 0, nc = 0;
-          let ni = nL[i]; if (ni !== -1) { sumUx += px[ni] - hx[ni]; sumUy += py[ni] - hy[ni]; nc++; }
-          ni = nR[i];     if (ni !== -1) { sumUx += px[ni] - hx[ni]; sumUy += py[ni] - hy[ni]; nc++; }
-          ni = nU[i];     if (ni !== -1) { sumUx += px[ni] - hx[ni]; sumUy += py[ni] - hy[ni]; nc++; }
-          ni = nD[i];     if (ni !== -1) { sumUx += px[ni] - hx[ni]; sumUy += py[ni] - hy[ni]; nc++; }
-          if (nc > 0) {
-            const invNc = 1 / nc;
-            fx += (sumUx * invNc - ux) * kNeigh;
-            fy += (sumUy * invNc - uy) * kNeigh;
-          }
-
-          if (mActive) {
-            const dx = px[i] - mx;
-            const dy = py[i] - my;
-            const d2 = dx * dx + dy * dy;
-            if (d2 < R2) {
-              const u = Math.sqrt(d2) * invR;
-              const t = 1 - u;
-              const t2 = t * t;
-              const wSmooth = t2 * t2 * (1 + 4 * u);
-              fx += mvx * wSmooth * kDrag;
-              fy += mvy * wSmooth * kDrag;
+          for (let k = 0; k < 6; k++) {
+            const nc = c + nOffsets[k][0], nr = r + nOffsets[k][1];
+            if (nc >= 0 && nc < cols && nr >= 0 && nr < rowsN) {
+              neighbors[id * 6 + k] = gridToActive[nc * rowsN + nr];
             }
           }
-
-          vx[i] = (vx[i] + fx) * damp;
-          vy[i] = (vy[i] + fy) * damp;
         }
+      }
 
-        const wLim = w - 1, hLim = h - 1;
-        for (let i = 0; i < count; i++) {
-          let nx = px[i] + vx[i] * dt;
-          let ny = py[i] + vy[i] * dt;
-          if (nx < 1) { nx = 1; vx[i] *= -0.35; }
-          else if (nx > wLim) { nx = wLim; vx[i] *= -0.35; }
-          if (ny < 1) { ny = 1; vy[i] *= -0.35; }
-          else if (ny > hLim) { ny = hLim; vy[i] *= -0.35; }
+      gl.bindBuffer(gl.ARRAY_BUFFER, instBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, instances.byteLength, gl.DYNAMIC_DRAW);
+      render();
+    }
 
-          const dxH = hx[i] - nx, dyH = hy[i] - ny;
-          if (dxH > -0.025 && dxH < 0.025 && dyH > -0.025 && dyH < 0.025 &&
-              vx[i] > -0.025 && vx[i] < 0.025 && vy[i] > -0.025 && vy[i] < 0.025) {
-            px[i] = hx[i]; py[i] = hy[i]; vx[i] = 0; vy[i] = 0;
-          } else {
-            px[i] = nx; py[i] = ny;
-            anyMoving = true;
+    function step(dt, now) {
+      opacity += (bar.targetOpacity - opacity) * Math.min(1, dt * 10);
+      bgCv.style.opacity = (0.75 + 0.25 * opacity).toFixed(2);
+      const zeta = 1 - 0.85 * Math.min(1, Math.max(0, CFG.bounce));
+      const omega = 4 / (zeta * Math.max(0.2, CFG.returnDuration));
+      const stiffness = omega * omega;
+      const damping = 2 * zeta * omega;
+      const radius = Math.max(1, CFG.proximity);
+      const speed = Math.hypot(pointer.vx, pointer.vy);
+      const drive = pointer.inside ? 5600 * Math.tanh(speed / 900) * CFG.strength : 0;
+      const dirX = speed > 0.001 ? pointer.vx / speed : 0;
+      const dirY = speed > 0.001 ? pointer.vy / speed : 0;
+
+      const shockW = cell * 1.6, travel = 520, shockRadius = 160;
+      const activeShocks = shocks.map(s => {
+        const front = ((now - s.start) / 1000) * travel;
+        const pwr = smootherstep(1 - front / shockRadius);
+        return { ...s, front, amp: pwr * CFG.shockStrength * cell * 0.22 };
+      });
+
+      const coupling = (Math.max(0, CFG.tension) * 760) ** 2 / (cell * cell);
+      const viscosity = Math.sqrt(coupling) * 0.06;
+      const limit = Math.sqrt(stiffness + 8 * coupling) + damping + 8 * viscosity;
+      const steps = Math.min(18, Math.max(1, Math.ceil(dt / Math.min(1 / 120, 1.2 / limit))));
+      const h = dt / steps;
+
+      for (let i = 0; i < count; i++) {
+        const ix = i * 2, rx = rest[ix], ry = rest[ix + 1];
+        let ax = 0, ay = 0;
+        if (drive > 0) {
+          const ex = rx + offset[ix] - pointer.x, ey = ry + offset[ix + 1] - pointer.y;
+          const dist = Math.hypot(ex, ey);
+          if (dist < radius) {
+            const w = smootherstep(1 - dist / radius) * drive;
+            const nx = dist > 0.001 ? ex / dist : 0, ny = dist > 0.001 ? ey / dist : 0;
+            ax += w * (dirX + nx * 0.45);
+            ay += w * (dirY + ny * 0.45);
           }
         }
-      }
-
-      const isLit = glow > 0.96;
-      const rC = isLit ? 255 : 245;
-      const gC = isLit ? 168 : 150;
-      const bC = isLit ? 82 : 56;
-      const baseA = Math.min(1, 0.86 * glow);
-      const fills = [
-        `rgba(${rC},${gC},${bC},${(baseA * 0.82).toFixed(2)})`,
-        `rgba(${rC},${gC},${bC},${(baseA * 0.92).toFixed(2)})`,
-        `rgba(${rC},${gC},${bC},${Math.min(1, baseA * 1.02).toFixed(2)})`,
-        `rgba(255,194,116,${Math.min(1, baseA * 1.15).toFixed(2)})`
-      ];
-
-      for (let b = 0; b < 4; b++) {
-        ctx.fillStyle = fills[b];
-        for (let i = 0; i < count; i++) {
-          const isCrest = (Math.abs(px[i] - hx[i]) + Math.abs(py[i] - hy[i])) > 2.2;
-          const tb = isCrest ? 3 : bucket[i];
-          if (tb !== b) continue;
-          ctx.fillRect(px[i] - 0.78, py[i] - 0.78, 1.56, 1.56);
+        let wx = 0, wy = 0, wvx = 0, wvy = 0;
+        for (const sh of activeShocks) {
+          if (sh.amp <= 0) continue;
+          const ex = rx - sh.x, ey = ry - sh.y, dist = Math.hypot(ex, ey);
+          const u = (dist - sh.front) / shockW;
+          if (Math.abs(u) < 3 && dist > 0.001) {
+            const nx = ex / dist, ny = ey / dist, prof = Math.exp(-u * u);
+            const push = sh.amp * prof, rate = ((sh.amp * 2 * u * prof) / shockW) * travel;
+            wx += nx * push; wy += ny * push; wvx += nx * rate; wvy += ny * rate;
+            ax += nx * push * stiffness * 0.35; ay += ny * push * stiffness * 0.35;
+          }
         }
+        force[ix] = ax; force[ix + 1] = ay;
+        const t4 = i * 4;
+        wave[t4] = wx; wave[t4 + 1] = wy; wave[t4 + 2] = wvx; wave[t4 + 3] = wvy;
       }
 
-      const mDecay = Math.pow(0.58, dt);
-      mouse.vx *= mDecay;
-      mouse.vy *= mDecay;
-      settled = !anyMoving && Math.abs(mouse.vx) < 0.02 && Math.abs(mouse.vy) < 0.02;
+      for (let n = 0; n < steps; n++) {
+        for (let i = 0; i < count; i++) {
+          const ix = i * 2;
+          let ax = force[ix] - stiffness * offset[ix] - damping * velocity[ix];
+          let ay = force[ix + 1] - stiffness * offset[ix + 1] - damping * velocity[ix + 1];
+          if (coupling > 0) {
+            let lx = 0, ly = 0, mx = 0, my = 0;
+            const base = i * 6;
+            for (let k = 0; k < 6; k++) {
+              const nb = neighbors[base + k];
+              if (nb !== -1) {
+                const nix = nb * 2;
+                lx += offset[nix] - offset[ix]; ly += offset[nix + 1] - offset[ix + 1];
+                mx += velocity[nix] - velocity[ix]; my += velocity[nix + 1] - velocity[ix + 1];
+              }
+            }
+            ax += coupling * lx + viscosity * mx;
+            ay += coupling * ly + viscosity * my;
+          }
+          nextV[ix] = velocity[ix] + ax * h;
+          nextV[ix + 1] = velocity[ix + 1] + ay * h;
+        }
+        for (let i = 0; i < offset.length; i++) { velocity[i] = nextV[i]; offset[i] += velocity[i] * h; }
+      }
+
+      for (let i = 0; i < count; i++) {
+        const ix = i * 2, t4 = i * 4;
+        energy[i] = Math.min(1,
+          (Math.hypot(velocity[ix] + wave[t4 + 2], velocity[ix + 1] + wave[t4 + 3]) / 360) * 0.85 +
+          (Math.hypot(offset[ix] + wave[t4], offset[ix + 1] + wave[t4 + 1]) / (cell * 2.1)) * 0.35
+        );
+      }
+      for (let i = shocks.length - 1; i >= 0; i--) if (activeShocks[i].front > shockRadius + shockW * 3) shocks.splice(i, 1);
+      const decay = 1 - Math.exp(-dt / 0.08);
+      pointer.vx -= pointer.vx * decay; pointer.vy -= pointer.vy * decay;
+      pointer.presence += ((pointer.inside ? 1 : 0) - pointer.presence) * (1 - Math.exp(-dt / 0.2));
     }
+
+    function render() {
+      const radius = Math.max(1, CFG.proximity);
+      for (let i = 0; i < count; i++) {
+        const ix = i * 2, t4 = i * 4, t6 = i * 6;
+        const x = rest[ix] + offset[ix] + wave[t4];
+        const y = rest[ix + 1] + offset[ix + 1] + wave[t4 + 1];
+        let g = energy[i];
+        if (pointer.presence > 0.001) {
+          const dist = Math.hypot(x - pointer.x, y - pointer.y);
+          if (dist < radius) g = Math.max(g, smootherstep(1 - dist / radius) * 0.4 * pointer.presence);
+        }
+        instances[t6] = x; instances[t6 + 1] = y;
+        instances[t6 + 2] = velocity[ix] + wave[t4 + 2];
+        instances[t6 + 3] = velocity[ix + 1] + wave[t4 + 3];
+        instances[t6 + 4] = g; instances[t6 + 5] = 1;
+      }
+      gl.viewport(0, 0, cv.width, cv.height);
+      gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.useProgram(prog);
+      gl.uniform2f(U.uResolution, view.w, view.h);
+      gl.uniform1f(U.uSize, CFG.dotSize);
+      gl.uniform1f(U.uSwell, CFG.swell);
+      gl.uniform1f(U.uStretch, CFG.stretch);
+      gl.uniform1f(U.uGlow, CFG.glow);
+      // Exact #F59638 -> (245/255, 150/255, 56/255)
+      gl.uniform3f(U.uBase, 0.9608, 0.5882, 0.2196);
+      gl.uniform3f(U.uActive, 0.9608, 0.5882, 0.2196);
+      gl.uniform1f(U.uOpacity, opacity);
+      gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, instBuf);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, instances);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+      gl.bindVertexArray(null);
+    }
+
+    function settled() {
+      if (shocks.length) return false;
+      if (Math.abs(bar.targetOpacity - opacity) > 0.005) return false;
+      if (Math.abs(pointer.vx) + Math.abs(pointer.vy) > 1) return false;
+      if (Math.abs((pointer.inside ? 1 : 0) - pointer.presence) > 0.003) return false;
+      for (let i = 0; i < offset.length; i++) if (Math.abs(offset[i]) > 0.02 || Math.abs(velocity[i]) > 0.5) return false;
+      return true;
+    }
+
+    function frame(now) {
+      raf = 0;
+      const dt = Math.min(0.05, (now - last) / 1000 || 0);
+      last = now;
+      step(dt, now); render();
+      if (!settled()) raf = requestAnimationFrame(frame);
+    }
+    const wake = () => { if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); } };
+
+    const bar = {
+      row,
+      targetOpacity: 1.0,
+      wake,
+      setPct(nextPct) {
+        const clamped = Math.max(4, Math.min(100, nextPct));
+        pctEl.textContent = Math.max(0, Math.min(100, nextPct)).toFixed(1) + '%';
+        if (Math.abs(clamped - pct) > 0.25) { pct = clamped; rebuild(); }
+      }
+    };
+    bars.push(bar);
 
     row.addEventListener('pointerenter', () => setHover(idx));
     shell.addEventListener('pointermove', (e) => {
-      const rect = shell.getBoundingClientRect();
-      const nx = e.clientX - rect.left;
-      const ny = e.clientY - rect.top;
-      if (mouse.hasPrev) {
-        mouse.vx = Math.max(-16, Math.min(16, nx - mouse.x));
-        mouse.vy = Math.max(-16, Math.min(16, ny - mouse.y));
-      }
-      mouse.x = nx;
-      mouse.y = ny;
-      mouse.active = true;
-      mouse.hasPrev = true;
+      const r = shell.getBoundingClientRect();
+      const x = e.clientX - r.left, y = e.clientY - r.top;
+      const t = e.timeStamp || performance.now();
+      if (pointer.inside && pointer.time) {
+        const el = Math.max(4, t - pointer.time) / 1000;
+        pointer.vx += ((x - pointer.x) / el - pointer.vx) * 0.6;
+        pointer.vy += ((y - pointer.y) / el - pointer.vy) * 0.6;
+      } else { pointer.vx = 0; pointer.vy = 0; }
+      pointer.x = x; pointer.y = y; pointer.time = t; pointer.inside = true;
       if (hoveredIdx !== idx) setHover(idx);
-      settled = false;
+      wake();
     });
-    shell.addEventListener('pointerleave', () => {
-      mouse.active = false;
-      mouse.hasPrev = false;
+    shell.addEventListener('pointerleave', () => { pointer.inside = false; pointer.time = 0; wake(); });
+    shell.addEventListener('pointerdown', (e) => {
+      const r = shell.getBoundingClientRect();
+      shocks.push({ x: e.clientX - r.left, y: e.clientY - r.top, start: performance.now() });
+      if (shocks.length > 5) shocks.shift();
+      wake();
     });
 
-    init();
-    new ResizeObserver(init).observe(shell);
-    sims.push(sim);
+    rebuild();
+    new ResizeObserver(() => { rebuild(); wake(); }).observe(shell);
   });
 
-  // Keep percentages live every 30s
   setInterval(() => {
     const fresh = computeMetrics();
-    for (let i = 0; i < sims.length; i++) sims[i].setPct(fresh[i].pct);
+    for (let i = 0; i < bars.length; i++) bars[i].setPct(fresh[i].pct);
   }, 30000);
-
-  let lastT = performance.now();
-  function tick(nowT) {
-    const dt = Math.min(2.0, (nowT - lastT) / 16.667);
-    lastT = nowT;
-    for (let i = 0; i < sims.length; i++) sims[i].step(dt);
-    requestAnimationFrame(tick);
-  }
-  requestAnimationFrame(tick);
 </script>
 </body>
 </html>
