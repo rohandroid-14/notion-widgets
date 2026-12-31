@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quarterly Goals</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@200&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body {
+    min-height:100%;
+    background:#191919;
+    font-family:"Segoe UI", system-ui, -apple-system, sans-serif;
+    color:#ececeb;
+    font-weight:300;
+  }
+  body { padding:10px 10px 16px; }
+  .top { display:flex; align-items:center; justify-content:flex-end; margin-bottom:8px; }
+  .plus {
+    width:24px; height:24px; border-radius:50%;
+    border:1px solid rgba(245,150,56,.4); background:rgba(245,150,56,.08);
+    color:#F59638; font-size:15px; font-weight:300; line-height:1;
+    display:grid; place-items:center; cursor:pointer;
+    transition:background-color .2s;
+  }
+  .plus:hover { background:rgba(245,150,56,.22); }
+
+  .stack { display:flex; flex-direction:column; gap:14px; }
+
+  .scene {
+    position:relative;
+    width:100%;
+    aspect-ratio:3 / 1;
+    perspective:1200px;
+    cursor:pointer;
+    user-select:none;
+  }
+  .tilt-wrap {
+    position:relative;
+    width:100%;
+    height:100%;
+    will-change:transform;
+    transform-style:preserve-3d;
+  }
+
+  .half {
+    position:absolute; inset:0; overflow:hidden;
+    transition:transform 620ms cubic-bezier(0.77, 0, 0.18, 1), opacity 500ms ease;
+  }
+  .half.main-half { z-index:1; }
+  .half.stub-half { z-index:2; transform-origin:78% 0%; }
+  .tilt-wrap.torn .main-half { transform:translateX(-5px) rotate(-1deg); opacity:.78; }
+  .tilt-wrap.torn .stub-half { transform:translate(16px, 11px) rotate(11deg); opacity:.44; }
+
+  canvas.gl, canvas.dots { position:absolute; inset:0; width:100%; height:100%; display:block; pointer-events:none; }
+  canvas.dots { z-index:2; }
+
+  .inner-border-main {
+    position:absolute; left:7px; top:7px; bottom:7px; right:calc(22% + 10px);
+    border:1px solid rgba(28, 18, 10, 0.23); border-radius:6px;
+    z-index:4; pointer-events:none;
+  }
+  .inner-border-stub {
+    position:absolute; left:calc(78% + 10px); top:7px; bottom:7px; right:7px;
+    border:1px solid rgba(28, 18, 10, 0.21); border-radius:6px;
+    z-index:4; pointer-events:none;
+  }
+
+  /* Approved TD-1 fine dashed tear crease */
+  .dash-perf {
+    position:absolute; left:78%; top:8.5%; height:83%; width:8px;
+    transform:translateX(-4px); z-index:8; pointer-events:none; overflow:visible;
+    transition:opacity 150ms ease;
+  }
+  .tilt-wrap.torn .dash-perf { opacity:0; }
+
+  .spot {
+    position:absolute; inset:0; z-index:6; pointer-events:none; opacity:0;
+    background:radial-gradient(circle 60px at var(--sx,50%) var(--sy,50%), rgba(255,255,255,.46) 0%, rgba(255,255,255,.12) 48%, transparent 100%);
+    filter:blur(10px); mix-blend-mode:screen; transition:opacity 320ms ease;
+  }
+  .scene:hover .spot { opacity:1; }
+
+  .content { position:absolute; inset:0; z-index:7; pointer-events:none; }
+
+  .eyebrow {
+    position:absolute; left:17px; top:14px;
+    font-size:clamp(7.5px, 2vw, 9.5px);
+    font-weight:400; letter-spacing:.16em; text-transform:uppercase;
+    color:rgba(56, 52, 48, 0.68); white-space:nowrap;
+  }
+
+  /* Approved OS-1 Oswald ExtraLight (36px fluid) positioned cleanly below eyebrow */
+  .goal-title {
+    position:absolute; left:17px; right:25%; top:31px;
+    font-family:'Oswald', sans-serif;
+    font-size:clamp(22px, 7.6vw, 36px);
+    font-weight:200; letter-spacing:0.035em; word-spacing:0.24em;
+    text-transform:uppercase; color:#140c04; line-height:1.02;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+
+  .stub-bar {
+    position:absolute; left:78%; right:0; top:0; bottom:0;
+    display:grid; place-items:center; padding:10px 8px;
+  }
+  .barcode { width:58%; max-width:48px; height:76%; opacity:.82; }
+
+  .edit-btn {
+    position:absolute; right:calc(22% + 16px); bottom:12px; z-index:12;
+    width:20px; height:20px; border-radius:50%;
+    border:1px solid rgba(20,12,4,.28); background:rgba(255,244,230,.32);
+    color:#160e06; font-size:11px; display:grid; place-items:center;
+    cursor:pointer; opacity:0; transition:opacity .2s, background-color .2s;
+  }
+  .scene:hover .edit-btn { opacity:.85; }
+  .edit-btn:hover { opacity:1 !important; background:rgba(255,244,230,.62); }
+
+  .modal-bg {
+    position:fixed; inset:0; background:rgba(0,0,0,.68); backdrop-filter:blur(6px);
+    display:none; place-items:center; z-index:90; padding:14px;
+  }
+  .modal-bg.open { display:grid; }
+  .modal {
+    width:100%; max-width:300px; background:#222221;
+    border:1px solid rgba(245,150,56,.32); border-radius:14px; padding:14px;
+    display:flex; flex-direction:column; gap:9px;
+  }
+  .modal h3 { font-size:12.5px; color:#F59638; font-weight:500; }
+  .modal input {
+    width:100%; background:#171716; border:1px solid rgba(255,255,255,.1);
+    border-radius:8px; padding:7px 9px; color:#ececeb; font-family:inherit; font-size:12px; outline:none;
+  }
+  .modal input:focus { border-color:rgba(245,150,56,.5); }
+  .modal-btns { display:flex; justify-content:space-between; gap:8px; margin-top:2px; }
+  .mbtn { border:none; border-radius:8px; padding:6px 11px; font-size:11.5px; cursor:pointer; }
+  .mbtn.save { background:#F59638; color:#191919; font-weight:600; }
+  .mbtn.cancel { background:rgba(255,255,255,.08); color:#d0d0cc; }
+  .mbtn.danger { background:rgba(255,90,70,.16); color:#ff8878; }
+</style>
+</head>
+<body>
+  <div class="top">
+    <button class="plus" id="addBtn" type="button" aria-label="Add quarterly goal">+</button>
+  </div>
+  <div class="stack" id="stack"></div>
+
+  <div class="modal-bg" id="modalBg">
+    <div class="modal">
+      <h3 id="modalHead">Edit Quarterly Goal</h3>
+      <input id="fTitle" type="text" placeholder="Goal title (e.g. Finish Thesis)" />
+      <input id="fPeriod" type="text" placeholder="Period (e.g. Jan '27 - Apr '27)" />
+      <div class="modal-btns">
+        <button class="mbtn danger" id="mDel" type="button">Delete</button>
+        <div style="display:flex;gap:6px;margin-left:auto;">
+          <button class="mbtn cancel" id="mCancel" type="button">Cancel</button>
+          <button class="mbtn save" id="mSave" type="button">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+  const STORE = 'cloneos_quarterly_tickets_v1';
+  const DEFAULTS = [
+    { id: 1, title: 'Finish Thesis', period: "Jan '27 - Apr '27", torn: false }
+  ];
+  let tickets;
+  try { tickets = JSON.parse(localStorage.getItem(STORE)) || DEFAULTS; } catch { tickets = DEFAULTS; }
+  let editId = null;
+
+  function save() { try { localStorage.setItem(STORE, JSON.stringify(tickets)); } catch {} }
+  function esc(s) { return String(s || '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+
+  const BARCODE = `
+    <svg class="barcode" viewBox="0 0 48 112" preserveAspectRatio="none" fill="#160e06">
+      <rect y="2" width="48" height="3.2"/><rect y="7.5" width="48" height="1.3"/>
+      <rect y="11.5" width="48" height="4.4"/><rect y="18.5" width="48" height="1.3"/>
+      <rect y="22.5" width="48" height="2.6"/><rect y="27.5" width="48" height="1.2"/>
+      <rect y="31.5" width="48" height="5.2"/><rect y="39.5" width="48" height="1.6"/>
+      <rect y="43.5" width="48" height="2.4"/><rect y="48.5" width="48" height="4.0"/>
+      <rect y="55" width="48" height="1.3"/><rect y="59" width="48" height="3.0"/>
+      <rect y="65" width="48" height="1.5"/><rect y="69" width="48" height="4.8"/>
+      <rect y="76.5" width="48" height="1.7"/><rect y="80.5" width="48" height="2.6"/>
+      <rect y="86" width="48" height="1.3"/><rect y="90" width="48" height="4.0"/>
+      <rect y="96.5" width="48" height="1.6"/><rect y="100.5" width="48" height="2.8"/>
+      <rect y="106" width="48" height="2.2"/>
+    </svg>`;
+
+  const VS = `#version 300 es
+  precision mediump float;
+  layout(location = 0) in vec4 a_position;
+  void main() { gl_Position = a_position; }`;
+
+  const FS = `#version 300 es
+  precision highp float;
+  uniform float u_time; uniform vec2 u_resolution; uniform float u_pixelRatio;
+  uniform vec4 u_colorBack; uniform vec4 u_colorFront;
+  uniform float u_offsetX; uniform float u_offsetY;
+  out vec4 fragColor;
+  void main() {
+    float t = 0.5 * u_time;
+    vec2 shapeUV = (gl_FragCoord.xy - 0.5 * u_resolution) / u_pixelRatio;
+    shapeUV += vec2(-u_offsetX, u_offsetY) * 150.0;
+    shapeUV *= 0.0032;
+    for (float i = 1.0; i < 6.0; i++) {
+      shapeUV.x += 0.6 / i * cos(i * 2.5 * shapeUV.y + t);
+      shapeUV.y += 0.6 / i * cos(i * 1.5 * shapeUV.x + t);
+    }
+    float wave = 0.14 / max(0.065, abs(sin(t - shapeUV.y - shapeUV.x)));
+    float blend = smoothstep(0.1, 1.08, wave) * 0.58;
+    fragColor = vec4(mix(u_colorBack.rgb, u_colorFront.rgb, blend), 1.0);
+  }`;
+
+  function hex4(h) { h = h.replace('#',''); return [parseInt(h.slice(0,2),16)/255, parseInt(h.slice(2,4),16)/255, parseInt(h.slice(4,6),16)/255, 1]; }
+  function initGL(canvas) {
+    const gl = canvas.getContext('webgl2', { antialias: true, alpha: false });
+    if (!gl) return null;
+    const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+    const prog = gl.createProgram();
+    gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog); gl.useProgram(prog);
+    const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    const loc = {
+      time: gl.getUniformLocation(prog, 'u_time'), res: gl.getUniformLocation(prog, 'u_resolution'),
+      pr: gl.getUniformLocation(prog, 'u_pixelRatio'), back: gl.getUniformLocation(prog, 'u_colorBack'),
+      front: gl.getUniformLocation(prog, 'u_colorFront'), ox: gl.getUniformLocation(prog, 'u_offsetX'), oy: gl.getUniformLocation(prog, 'u_offsetY')
+    };
+    gl.uniform4fv(loc.back, hex4('#DF731E'));
+    gl.uniform4fv(loc.front, hex4('#FFCA8F'));
+    return { gl, canvas, loc };
+  }
+
+  const stackEl = document.getElementById('stack');
+  const modalBg = document.getElementById('modalBg'), fTitle = document.getElementById('fTitle'), fPeriod = document.getElementById('fPeriod');
+  const mDel = document.getElementById('mDel'), modalHead = document.getElementById('modalHead');
+  let runners = [], observers = [];
+
+  function openModal(item) {
+    editId = item ? item.id : null;
+    modalHead.textContent = item ? 'Edit Quarterly Goal' : 'New Quarterly Goal';
+    fTitle.value = item ? item.title : '';
+    fPeriod.value = item ? item.period : "Jan '27 - Apr '27";
+    mDel.style.display = item && tickets.length > 1 ? 'inline-block' : 'none';
+    modalBg.classList.add('open');
+    fTitle.focus();
+  }
+  function closeModal() { modalBg.classList.remove('open'); }
+
+  function renderAll() {
+    observers.forEach(o => o.disconnect());
+    observers = [];
+    runners = [];
+    stackEl.innerHTML = '';
+
+    tickets.forEach((item, idx) => {
+      const num = String(idx + 1).padStart(2, '0');
+      const scene = document.createElement('div');
+      scene.className = 'scene';
+      scene.innerHTML = `
+        <div class="tilt-wrap${item.torn ? ' torn' : ''}">
+          <div class="half main-half">
+            <canvas class="gl"></canvas>
+            <canvas class="dots"></canvas>
+            <div class="inner-border-main"></div>
+            <div class="spot"></div>
+            <div class="content">
+              <div class="eyebrow">${num} // Quarterly goal // ${esc(item.period)}</div>
+              <div class="goal-title">${esc(item.title)}</div>
+            </div>
+          </div>
+          <div class="half stub-half">
+            <canvas class="gl"></canvas>
+            <canvas class="dots"></canvas>
+            <div class="inner-border-stub"></div>
+            <div class="spot"></div>
+            <div class="content"><div class="stub-bar">${BARCODE}</div></div>
+          </div>
+          <svg class="dash-perf" aria-hidden="true">
+            <line x1="4" y1="0" x2="4" y2="100%" stroke="rgba(22, 12, 4, 0.72)" stroke-width="1.2" stroke-dasharray="4 4" stroke-linecap="round" />
+          </svg>
+        </div>
+        <button class="edit-btn" type="button" title="Edit ticket">&#9998;</button>
+      `;
+      stackEl.appendChild(scene);
+
+      const ticket = scene.querySelector('.tilt-wrap');
+      const mainHalf = scene.querySelector('.main-half');
+      const stubHalf = scene.querySelector('.stub-half');
+      const spots = [...scene.querySelectorAll('.spot')];
+      const gls = [...scene.querySelectorAll('canvas.gl')].map(initGL).filter(Boolean);
+      const dotCvs = [...scene.querySelectorAll('canvas.dots')];
+      const dotCtxs = dotCvs.map(c => c.getContext('2d'));
+
+      let dw = 1, dh = 1, ddpr = 1, dots = [], sealTimer = null;
+      const st = { inside: false, has: false, tx: 0, ty: 0, cx: 0, cy: 0, vx: 0, vy: 0, tRx: 0, tRy: 0, cRx: 0, cRy: 0, tSc: 1, cSc: 1, tOx: 0, tOy: 0, cOx: 0, cOy: 0 };
+
+      function updateClips(split) {
+        const r = scene.getBoundingClientRect();
+        const w = r.width, h = r.height;
+        if (w < 10 || h < 10) return;
+        const cr = 0.022 * w, nr = 0.02 * w, p = 0.78 * w;
+        const rightEdge = split ? `L ${p} ${h - nr}` : `L ${p + 2.5} ${nr} L ${p + 2.5} ${h - nr} L ${p} ${h - nr}`;
+        mainHalf.style.clipPath = `path('M ${cr} 0 L ${p - nr} 0 A ${nr} ${nr} 0 0 0 ${p} ${nr} ${rightEdge} A ${nr} ${nr} 0 0 0 ${p - nr} ${h} L ${cr} ${h} A ${cr} ${cr} 0 0 1 0 ${h - cr} L 0 ${cr} A ${cr} ${cr} 0 0 1 ${cr} 0 Z')`;
+        stubHalf.style.clipPath = `path('M ${p} ${nr} A ${nr} ${nr} 0 0 0 ${p + nr} 0 L ${w - cr} 0 A ${cr} ${cr} 0 0 1 ${w} ${cr} L ${w} ${h - cr} A ${cr} ${cr} 0 0 1 ${w - cr} ${h} L ${p + nr} ${h} A ${nr} ${nr} 0 0 0 ${p} ${h - nr} Z')`;
+      }
+
+      function buildDots() {
+        dots = [];
+        const gap = 14, perfX = dw * 0.78;
+        for (let y = 13; y <= dh - 13; y += gap) {
+          for (let x = 13; x <= dw - 13; x += gap) {
+            if (Math.abs(x - perfX) < 15) continue;
+            dots.push({ hx: x, hy: y, x, y, vx: 0, vy: 0 });
+          }
+        }
+      }
+
+      function resize() {
+        updateClips(item.torn);
+        const r = scene.getBoundingClientRect();
+        ddpr = Math.min(window.devicePixelRatio || 1, 2);
+        dw = Math.max(1, r.width); dh = Math.max(1, r.height);
+        const pw = Math.round(dw * ddpr), ph = Math.round(dh * ddpr);
+        gls.forEach(({ gl, canvas, loc }) => {
+          canvas.width = pw; canvas.height = ph;
+          gl.viewport(0, 0, pw, ph); gl.uniform2f(loc.res, pw, ph); gl.uniform1f(loc.pr, ddpr);
+        });
+        dotCvs.forEach((c, i) => {
+          c.width = pw; c.height = ph;
+          dotCtxs[i].setTransform(ddpr, 0, 0, ddpr, 0, 0);
+        });
+        buildDots();
+      }
+      resize();
+      const ro = new ResizeObserver(resize);
+      ro.observe(scene);
+      observers.push(ro);
+
+      scene.querySelector('.edit-btn').onclick = (e) => { e.stopPropagation(); openModal(item); };
+
+      scene.addEventListener('pointermove', (e) => {
+        const r = scene.getBoundingClientRect();
+        const x = Math.max(0, Math.min(r.width, e.clientX - r.left));
+        const y = Math.max(0, Math.min(r.height, e.clientY - r.top));
+        if (!st.has) { st.cx = x; st.cy = y; }
+        st.vx = Math.max(-12, Math.min(12, x - st.tx));
+        st.vy = Math.max(-12, Math.min(12, y - st.ty));
+        st.tx = x; st.ty = y; st.inside = true; st.has = true;
+        const dx = x / r.width - 0.5, dy = y / r.height - 0.5;
+        st.tRx = -dy * 15; st.tRy = dx * 15; st.tSc = 1.02;
+        st.tOx = dx * 0.28; st.tOy = -dy * 0.28;
+      });
+      scene.addEventListener('pointerleave', () => {
+        st.inside = false; st.has = false;
+        st.tRx = 0; st.tRy = 0; st.tSc = 1; st.tOx = 0; st.tOy = 0;
+      });
+      scene.addEventListener('click', () => {
+        clearTimeout(sealTimer);
+        item.torn = !item.torn;
+        save();
+        if (item.torn) { updateClips(true); ticket.classList.add('torn'); }
+        else { ticket.classList.remove('torn'); sealTimer = setTimeout(() => { if (!item.torn) updateClips(false); }, 610); }
+      });
+
+      runners.push((t) => {
+        st.cRx += (st.tRx - st.cRx) * 0.14; st.cRy += (st.tRy - st.cRy) * 0.14;
+        st.cSc += (st.tSc - st.cSc) * 0.14;
+        st.cOx += (st.tOx - st.cOx) * 0.08; st.cOy += (st.tOy - st.cOy) * 0.08;
+        st.cx += (st.tx - st.cx) * 0.24; st.cy += (st.ty - st.cy) * 0.24;
+
+        ticket.style.transform = `rotateX(${st.cRx.toFixed(2)}deg) rotateY(${st.cRy.toFixed(2)}deg) scale(${st.cSc.toFixed(4)})`;
+        if (st.inside) {
+          const sx = st.cx.toFixed(1) + 'px', sy = st.cy.toFixed(1) + 'px';
+          spots[0].style.setProperty('--sx', sx); spots[0].style.setProperty('--sy', sy);
+          spots[1].style.setProperty('--sx', sx); spots[1].style.setProperty('--sy', sy);
+        }
+
+        gls.forEach(({ gl, loc }) => {
+          gl.uniform1f(loc.time, t); gl.uniform1f(loc.ox, st.cOx); gl.uniform1f(loc.oy, st.cOy);
+          gl.drawArrays(gl.TRIANGLES, 0, 6);
+        });
+
+        const spd = Math.hypot(st.vx, st.vy);
+        for (let i = 0; i < dots.length; i++) {
+          const p = dots[i];
+          if (st.inside && spd > 0.15) {
+            const dx = p.x - st.cx, dy = p.y - st.cy, d = Math.hypot(dx, dy);
+            if (d < 58 && d > 0.01) {
+              const w = 1 - d / 58, wt = w * w * 0.24;
+              p.vx += (st.vx * 0.4 + (dx / d) * 1.1) * wt;
+              p.vy += (st.vy * 0.4 + (dy / d) * 1.1) * wt;
+            }
+          }
+          p.vx = (p.vx + (p.hx - p.x) * 0.09) * 0.84;
+          p.vy = (p.vy + (p.hy - p.y) * 0.09) * 0.84;
+          p.x += p.vx; p.y += p.vy;
+        }
+        st.vx *= 0.65; st.vy *= 0.65;
+
+        for (let ci = 0; ci < 2; ci++) {
+          const ctx = dotCtxs[ci];
+          ctx.clearRect(0, 0, dw, dh);
+          for (let i = 0; i < dots.length; i++) {
+            const p = dots[i];
+            const nearSpot = st.inside ? Math.max(0, 1 - Math.hypot(p.x - st.cx, p.y - st.cy) / 62) : 0;
+            const disp = Math.min(1, Math.hypot(p.x - p.hx, p.y - p.hy) / 5.5);
+            const energy = Math.min(1, disp * 0.8 + nearSpot * 0.55);
+            const alpha = 0.12 + energy * 0.26;
+            const rad = 1.0 + energy * 0.5;
+            ctx.fillStyle = energy > 0.32 ? `rgba(255, 245, 232, ${alpha.toFixed(2)})` : `rgba(28, 16, 6, ${alpha.toFixed(2)})`;
+            ctx.beginPath(); ctx.arc(p.x, p.y, rad, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+      });
+    });
+  }
+
+  document.getElementById('addBtn').onclick = () => openModal(null);
+  document.getElementById('mCancel').onclick = closeModal;
+  modalBg.onclick = (e) => { if (e.target === modalBg) closeModal(); };
+  mDel.onclick = () => {
+    if (editId != null && tickets.length > 1) {
+      tickets = tickets.filter(x => x.id !== editId);
+      save(); renderAll();
+    }
+    closeModal();
+  };
+  document.getElementById('mSave').onclick = () => {
+    const title = fTitle.value.trim() || 'Quarterly Target';
+    const period = fPeriod.value.trim() || "Jan '27 - Apr '27";
+    if (editId != null) {
+      const it = tickets.find(x => x.id === editId);
+      if (it) { it.title = title; it.period = period; }
+    } else {
+      tickets.push({ id: Date.now(), title, period, torn: false });
+    }
+    save(); renderAll(); closeModal();
+  };
+
+  renderAll();
+  const start = performance.now();
+  function loop(now) {
+    const t = (now - start) * 0.00042;
+    for (let i = 0; i < runners.length; i++) runners[i](t);
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+</script>
+</body>
+</html>

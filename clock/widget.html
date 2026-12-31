@@ -3,61 +3,222 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Clock</title>
+<title>Clock & Calendar</title>
 <style>
-  :root { --bg:#191919; --fg:#F59638; --muted:#8a8a8a; }
+  :root { --bg:#191919; --fg:#F59638; }
   * { box-sizing:border-box; margin:0; padding:0; }
-  html,body { height:100%; background:var(--bg); color:var(--fg);
-    font-family:"Segoe UI",system-ui,-apple-system,sans-serif; }
-  body { display:flex; flex-direction:column; justify-content:center; align-items:center; gap:16px; padding:14px; }
-  .clock { text-align:center; }
-  .time { font-size:clamp(34px,18vw,60px); font-weight:400; letter-spacing:.5px; line-height:1; font-variant-numeric:tabular-nums; }
-  .ampm { font-size:.38em; font-weight:400; margin-left:5px; }
-  .date { margin-top:8px; font-size:clamp(14px,7vw,18px); font-weight:600; }
-  .cal { width:100%; max-width:260px; }
-  .month { text-align:center; font-size:13px; font-weight:600; margin-bottom:6px; }
-  .grid { display:grid; grid-template-columns:repeat(7,1fr); gap:2px; text-align:center; font-size:12px; }
-  .grid .wd { color:var(--muted); font-size:10px; padding-bottom:3px; }
-  .grid .day { color:#d8d8d8; padding:4px 0; border-radius:6px; aspect-ratio:1; display:flex; align-items:center; justify-content:center; }
-  .grid .day.today { background:var(--fg); color:var(--bg); font-weight:700; }
+  html, body {
+    height:100%;
+    background:var(--bg);
+    color:var(--fg);
+    font-family:"Segoe UI", system-ui, -apple-system, sans-serif;
+    overflow:hidden;
+  }
+  body {
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+    align-items:center;
+    gap:14px;
+    padding:12px 10px;
+  }
+
+  /* Dominant Clock & Date above */
+  .clock-orig { text-align:center; }
+  .clock-orig .time {
+    font-size:clamp(36px, 16vw, 52px);
+    font-weight:400;
+    letter-spacing:.5px;
+    line-height:1;
+    font-variant-numeric:tabular-nums;
+    color:var(--fg);
+  }
+  .clock-orig .ampm {
+    font-size:.36em;
+    font-weight:400;
+    margin-left:5px;
+    color:var(--fg);
+  }
+  .clock-orig .date {
+    margin-top:7px;
+    font-size:clamp(14px, 6vw, 16.5px);
+    font-weight:600;
+    color:var(--fg);
+  }
+
+  /* Compact Smoked Obsidian Glass Calendar underneath */
+  .cal-box {
+    position:relative;
+    width:100%;
+    max-width:210px;
+    border-radius:15px;
+    padding:10px 10px 8px;
+    background:linear-gradient(155deg, rgba(255,255,255,.085) 0%, rgba(255,255,255,.026) 62%, rgba(245,150,56,.085) 100%);
+    border:1px solid rgba(255,255,255,.12);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.15), 0 12px 24px rgba(0,0,0,.45);
+    backdrop-filter:blur(18px);
+    -webkit-backdrop-filter:blur(18px);
+    overflow:hidden;
+  }
+  .cal-box::before {
+    content:"";
+    position:absolute;
+    left:-15%; right:-15%; bottom:-40px; height:78px;
+    background:radial-gradient(ellipse at 50% 100%, rgba(245,150,56,.26), transparent 72%);
+    pointer-events:none;
+  }
+  .cal-head {
+    position:relative; z-index:2;
+    display:flex; align-items:center; justify-content:space-between;
+    margin-bottom:7px; padding:0 2px;
+  }
+  .cal-month {
+    font-size:11.5px;
+    font-weight:500;
+    color:var(--fg);
+    letter-spacing:.02em;
+    transition:opacity .3s;
+  }
+  .cal-nav { display:flex; gap:3px; }
+  .cal-nav button {
+    width:20px; height:20px; border-radius:50%;
+    border:1px solid rgba(255,255,255,.1);
+    background:rgba(255,255,255,.05);
+    color:rgba(245,150,56,.85);
+    font-size:12px; line-height:1;
+    display:grid; place-items:center; cursor:pointer;
+    transition:background-color .25s, border-color .25s, transform .2s;
+  }
+  .cal-nav button:hover { background:rgba(245,150,56,.18); border-color:rgba(245,150,56,.45); }
+  .cal-nav button:active { transform:scale(.9); }
+
+  .wds {
+    position:relative; z-index:2;
+    display:grid; grid-template-columns:repeat(7,1fr); gap:1px;
+    text-align:center; margin-bottom:3px;
+  }
+  .wd { font-size:9px; font-weight:500; color:rgba(255,255,255,.42); }
+
+  .grid-viewport { position:relative; z-index:2; overflow:hidden; min-height:130px; }
+  .days-grid {
+    display:grid; grid-template-columns:repeat(7,1fr); gap:1px;
+    text-align:center; will-change:transform, opacity;
+  }
+  .day {
+    aspect-ratio:1;
+    display:flex; align-items:center; justify-content:center;
+    font-size:10.5px; font-weight:400; color:#dcdcd9;
+    border-radius:6px;
+    transition:background-color .2s;
+  }
+  .day:hover:not(.empty):not(.today) { background:rgba(255,255,255,.08); }
+  .day.today {
+    background:var(--fg); color:#191919; font-weight:700;
+    box-shadow:0 2px 10px rgba(245,150,56,.4);
+  }
 </style>
 </head>
 <body>
-  <div class="clock">
+  <div class="clock-orig">
     <div class="time"><span id="t">--:--</span><span class="ampm" id="ap"></span></div>
     <div class="date" id="d"></div>
   </div>
-  <div class="cal">
-    <div class="month" id="mo"></div>
-    <div class="grid" id="g"></div>
+  <div class="cal-box">
+    <div class="cal-head">
+      <div class="cal-month" id="mo"></div>
+      <div class="cal-nav">
+        <button id="prev" type="button" aria-label="Previous month">&#8249;</button>
+        <button id="next" type="button" aria-label="Next month">&#8250;</button>
+      </div>
+    </div>
+    <div class="wds">
+      <div class="wd">Mo</div><div class="wd">Tu</div><div class="wd">We</div><div class="wd">Th</div><div class="wd">Fr</div><div class="wd">Sa</div><div class="wd">Su</div>
+    </div>
+    <div class="grid-viewport" id="vp"><div class="days-grid"></div></div>
   </div>
 <script>
-  let drawnFor = '';
-  function drawCalendar(now) {
-    const key = now.toDateString();
-    if (key === drawnFor) return;
-    drawnFor = key;
-    const y = now.getFullYear(), m = now.getMonth(), today = now.getDate();
-    document.getElementById('mo').textContent =
-      now.toLocaleDateString('en-US', { month:'long', year:'numeric' });
-    let html = ['Mo','Tu','We','Th','Fr','Sa','Su'].map(w => `<div class="wd">${w}</div>`).join('');
-    const lead = (new Date(y, m, 1).getDay() + 6) % 7; // week starts Monday
-    const days = new Date(y, m + 1, 0).getDate();
-    for (let i = 0; i < lead; i++) html += '<div></div>';
-    for (let d = 1; d <= days; d++) html += `<div class="day${d === today ? ' today' : ''}">${d}</div>`;
-    document.getElementById('g').innerHTML = html;
-  }
-  function tick() {
+  let today = new Date();
+  let y = today.getFullYear(), m = today.getMonth(), busy = false;
+  let lastDayKey = today.toDateString();
+  const moEl = document.getElementById('mo');
+  const vp = document.getElementById('vp');
+
+  function buildDays(yr, mn) {
     const now = new Date();
-    let h = now.getHours(); const min = String(now.getMinutes()).padStart(2,'0');
-    const ap = h >= 12 ? 'PM' : 'AM'; h = h % 12 || 12;
+    const lead = (new Date(yr, mn, 1).getDay() + 6) % 7;
+    const days = new Date(yr, mn + 1, 0).getDate();
+    let html = '';
+    for (let i = 0; i < lead; i++) html += '<div class="day empty"></div>';
+    for (let d = 1; d <= days; d++) {
+      const isT = yr === now.getFullYear() && mn === now.getMonth() && d === now.getDate();
+      html += `<div class="day${isT ? ' today' : ''}">${d}</div>`;
+    }
+    return html;
+  }
+
+  function setMo() {
+    moEl.textContent = new Date(y, m, 1).toLocaleDateString('en-US', { month:'long', year:'numeric' });
+  }
+
+  function tick() {
+    const d = new Date();
+    let h = d.getHours();
+    const min = String(d.getMinutes()).padStart(2, '0');
+    const ap = h >= 12 ? 'PM' : 'AM';
+    h = h % 12 || 12;
     document.getElementById('t').textContent = `${h}:${min}`;
     document.getElementById('ap').textContent = ap;
-    document.getElementById('d').textContent =
-      now.toLocaleDateString('en-US', { weekday:'long', month:'short', day:'numeric' });
-    drawCalendar(now);
+    document.getElementById('d').textContent = d.toLocaleDateString('en-US', { weekday:'long', month:'short', day:'numeric' });
+    const dayKey = d.toDateString();
+    if (dayKey !== lastDayKey) {
+      lastDayKey = dayKey;
+      today = d;
+      if (y === d.getFullYear() && m === d.getMonth()) {
+        vp.querySelector('.days-grid').innerHTML = buildDays(y, m);
+      }
+    }
   }
-  tick(); setInterval(tick, 1000);
+  tick();
+  setInterval(tick, 1000);
+  setMo();
+  vp.querySelector('.days-grid').innerHTML = buildDays(y, m);
+
+  function go(dir) {
+    if (busy) return;
+    busy = true;
+    m += dir;
+    if (m < 0) { m = 11; y--; }
+    else if (m > 11) { m = 0; y++; }
+    const oldG = vp.querySelector('.days-grid');
+    const newG = document.createElement('div');
+    newG.className = 'days-grid';
+    newG.innerHTML = buildDays(y, m);
+    newG.style.position = 'absolute';
+    newG.style.inset = '0';
+    newG.style.transform = `translateX(${dir * 34}px)`;
+    newG.style.opacity = '0';
+    vp.appendChild(newG);
+    moEl.style.opacity = '0';
+    setTimeout(() => { setMo(); moEl.style.opacity = '1'; }, 130);
+    requestAnimationFrame(() => {
+      const ease = 'cubic-bezier(.77, 0, .18, 1)';
+      oldG.style.transition = `transform .44s ${ease}, opacity .36s ${ease}`;
+      newG.style.transition = `transform .44s ${ease}, opacity .44s ${ease}`;
+      oldG.style.transform = `translateX(${-dir * 34}px)`;
+      oldG.style.opacity = '0';
+      newG.style.transform = 'translateX(0)';
+      newG.style.opacity = '1';
+    });
+    setTimeout(() => {
+      oldG.remove();
+      newG.style.position = '';
+      newG.style.inset = '';
+      newG.style.transition = '';
+      busy = false;
+    }, 460);
+  }
+  document.getElementById('prev').onclick = () => go(-1);
+  document.getElementById('next').onclick = () => go(1);
 </script>
 </body>
 </html>

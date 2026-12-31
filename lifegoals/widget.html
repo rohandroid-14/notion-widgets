@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Life Goals</title>
+<style>
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body {
+    min-height:100%;
+    background:#191919;
+    font-family:"Segoe UI", system-ui, -apple-system, sans-serif;
+    color:#f6ecd4;
+    font-weight:300;
+  }
+  body { padding:10px 10px 16px; }
+  .top { display:flex; align-items:center; justify-content:flex-end; margin-bottom:8px; }
+  .plus {
+    width:24px; height:24px; border-radius:50%;
+    border:1px solid rgba(232,196,120,.4); background:rgba(232,196,120,.08);
+    color:#e8c478; font-size:15px; font-weight:300; line-height:1;
+    display:grid; place-items:center; cursor:pointer;
+    transition:background-color .2s;
+  }
+  .plus:hover { background:rgba(232,196,120,.22); }
+
+  .stack { display:flex; flex-direction:column; gap:14px; }
+
+  .scene { position:relative; perspective:1050px; width:100%; }
+  .card {
+    position:relative;
+    width:100%;
+    aspect-ratio:2.35 / 1;
+    border-radius:11px;
+    overflow:hidden;
+    user-select:none;
+    cursor:pointer;
+    will-change:transform;
+    transform-style:preserve-3d;
+    background:linear-gradient(155deg, #163063 0%, #0d1f44 48%, #071229 100%);
+    box-shadow:0 22px 42px -18px rgba(0,0,0,.72);
+  }
+  .brushed {
+    position:absolute; inset:0; pointer-events:none;
+    background-image:repeating-linear-gradient(0deg, rgba(255,255,255,0.024) 0 0.5px, transparent 0.5px 2px);
+  }
+  .print-base {
+    position:absolute; inset:0; pointer-events:none;
+    background:rgba(235, 200, 122, 0.11);
+    -webkit-mask-size:100% 100%; mask-size:100% 100%;
+  }
+  .print-foil {
+    position:absolute; inset:0; pointer-events:none;
+    mix-blend-mode:screen;
+    background-image:linear-gradient(115deg, transparent 36%, #e7c275 43%, #fff8e6 48%, #d8b263 53%, transparent 62%);
+    background-size:260% 260%; background-position:50% 50%; opacity:0.82;
+    -webkit-mask-size:100% 100%; mask-size:100% 100%;
+  }
+  .spot {
+    position:absolute; inset:0; pointer-events:none; opacity:0;
+    background:radial-gradient(circle 62px at var(--sx,50%) var(--sy,50%), rgba(255,255,255,.5) 0%, rgba(255,255,255,.14) 48%, transparent 100%);
+    filter:blur(10px); mix-blend-mode:screen; transition:opacity 280ms ease;
+  }
+  .scene:hover .spot { opacity:1; }
+  .edge {
+    position:absolute; inset:0; pointer-events:none; border-radius:inherit;
+    box-shadow:inset 0 1px 0 rgba(246,222,168,.36), inset 0 0 0 1px rgba(235,198,118,.16);
+  }
+
+  .inner {
+    position:relative; z-index:4; height:100%;
+    padding:18px 22px;
+    display:flex; flex-direction:column; justify-content:space-between;
+  }
+  .brand {
+    display:flex; align-items:center; gap:7px;
+    font-size:10px; font-weight:400; letter-spacing:.22em; text-transform:uppercase;
+    color:rgba(240,214,154,.85);
+  }
+  .goal {
+    font-size:clamp(16px, 5.2vw, 22px);
+    font-weight:300; letter-spacing:.12em; text-transform:uppercase;
+    color:#f8eed8; line-height:1.2;
+    margin:auto 0; padding-bottom:10px;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+
+  .edit-btn {
+    position:absolute; right:12px; bottom:10px; z-index:10;
+    width:22px; height:22px; border-radius:50%;
+    border:1px solid rgba(240,214,154,.3); background:rgba(7,18,41,.55);
+    color:#f0d69a; font-size:11px; display:grid; place-items:center;
+    cursor:pointer; opacity:0; transition:opacity .2s, background-color .2s;
+  }
+  .scene:hover .edit-btn { opacity:.85; }
+  .edit-btn:hover { opacity:1 !important; background:rgba(232,196,120,.25); }
+
+  .modal-bg {
+    position:fixed; inset:0; background:rgba(0,0,0,.68); backdrop-filter:blur(6px);
+    display:none; place-items:center; z-index:90; padding:14px;
+  }
+  .modal-bg.open { display:grid; }
+  .modal {
+    width:100%; max-width:300px; background:#14223d;
+    border:1px solid rgba(232,196,120,.35); border-radius:14px; padding:14px;
+    display:flex; flex-direction:column; gap:10px;
+  }
+  .modal h3 { font-size:12.5px; color:#e8c478; font-weight:500; }
+  .modal input {
+    width:100%; background:#0b1529; border:1px solid rgba(232,196,120,.22);
+    border-radius:8px; padding:7px 9px; color:#f8eed8; font-family:inherit; font-size:12.5px; outline:none;
+  }
+  .modal input:focus { border-color:rgba(232,196,120,.58); }
+  .modal-btns { display:flex; justify-content:space-between; gap:8px; }
+  .mbtn { border:none; border-radius:8px; padding:6px 11px; font-size:11.5px; cursor:pointer; }
+  .mbtn.save { background:#e8c478; color:#0b1529; font-weight:600; }
+  .mbtn.cancel { background:rgba(255,255,255,.08); color:#d8d8d4; }
+  .mbtn.danger { background:rgba(255,90,70,.16); color:#ff8878; }
+</style>
+</head>
+<body>
+  <div class="top">
+    <button class="plus" id="addBtn" type="button" aria-label="Add life goal">+</button>
+  </div>
+  <div class="stack" id="stack"></div>
+
+  <div class="modal-bg" id="modalBg">
+    <div class="modal">
+      <h3 id="modalHead">Edit Life Goal</h3>
+      <input id="fTitle" type="text" placeholder="Goal title" />
+      <div class="modal-btns">
+        <button class="mbtn danger" id="mDel" type="button">Delete</button>
+        <div style="display:flex;gap:6px;margin-left:auto;">
+          <button class="mbtn cancel" id="mCancel" type="button">Cancel</button>
+          <button class="mbtn save" id="mSave" type="button">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+  const STORE = 'cloneos_lifegoals_cards_v1';
+  const DEFAULTS = [{ id: 1, title: 'Milestone One' }];
+  let cards;
+  try { cards = JSON.parse(localStorage.getItem(STORE)) || DEFAULTS; } catch { cards = DEFAULTS; }
+  let editId = null;
+
+  function save() { try { localStorage.setItem(STORE, JSON.stringify(cards)); } catch {} }
+  function esc(s) { return String(s || '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+
+  const W = 940, H = 400;
+  const r1 = (n) => Math.round(n * 10) / 10;
+  function wavePath(i) {
+    const base = 112 + i * 7.2, phase = i * 0.32;
+    let d = `M0 ${r1(base)}`;
+    for (let x = 0; x <= W; x += 8) d += ` L${x} ${r1(base + Math.sin(x / 62 + phase) * 20 + Math.sin(x / 24 + phase * 1.7) * 4.5)}`;
+    return d;
+  }
+  function rosettePath(k) {
+    const cx = 755, cy = 200, R = 104 - k * 8.5, a = 24 - k * 1.1, lobes = 18, rot = k * 0.11;
+    let d = '';
+    for (let s = 0; s <= 720; s++) {
+      const t = (s / 720) * Math.PI * 2, r = R + a * Math.sin(lobes * t);
+      d += `${s ? 'L' : 'M'}${r1(cx + r * Math.cos(t + rot))} ${r1(cy + r * Math.sin(t + rot))}`;
+    }
+    return d + 'Z';
+  }
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><g fill="none" stroke="#000" stroke-width="1.2"><path d="${Array.from({length:14},(_,i)=>wavePath(i)).join(' ')}"/><path d="${Array.from({length:7},(_,k)=>rosettePath(k)).join(' ')}"/></g></svg>`;
+  const maskUrl = `url("data:image/svg+xml;utf8,${encodeURIComponent(svg)}")`;
+
+  const stackEl = document.getElementById('stack');
+  const modalBg = document.getElementById('modalBg'), fTitle = document.getElementById('fTitle');
+  const mDel = document.getElementById('mDel'), modalHead = document.getElementById('modalHead');
+  let animators = [];
+
+  function openModal(item) {
+    editId = item ? item.id : null;
+    modalHead.textContent = item ? 'Edit Life Goal' : 'New Life Goal';
+    fTitle.value = item ? item.title : '';
+    mDel.style.display = item && cards.length > 1 ? 'inline-block' : 'none';
+    modalBg.classList.add('open');
+    fTitle.focus();
+  }
+  function closeModal() { modalBg.classList.remove('open'); }
+
+  function renderAll() {
+    animators = [];
+    stackEl.innerHTML = '';
+
+    cards.forEach((item, idx) => {
+      const scene = document.createElement('div');
+      scene.className = 'scene';
+      scene.innerHTML = `
+        <div class="card">
+          <div class="brushed"></div>
+          <div class="print-base"></div>
+          <div class="print-foil"></div>
+          <div class="spot"></div>
+          <div class="edge"></div>
+          <div class="inner">
+            <div class="brand">
+              <svg width="14" height="14" viewBox="245 214 764 764" fill="currentColor" aria-hidden="true">
+                <path d="M626 222 961 414V772L622 975 519 917V780L628 835 838 712V481L628 357 413 481V866L292 798V414Z"/>
+              </svg>
+              <span>Life Goal</span>
+            </div>
+            <div class="goal">${esc(item.title)}</div>
+          </div>
+        </div>
+        <button class="edit-btn" type="button" title="Edit">&#9998;</button>
+      `;
+      stackEl.appendChild(scene);
+
+      const card = scene.querySelector('.card');
+      const pBase = scene.querySelector('.print-base');
+      const pFoil = scene.querySelector('.print-foil');
+      const spot = scene.querySelector('.spot');
+      pBase.style.webkitMaskImage = pBase.style.maskImage = maskUrl;
+      pFoil.style.webkitMaskImage = pFoil.style.maskImage = maskUrl;
+
+      let tx = 0.5, ty = 0.5, sx = 0.5, sy = 0.5, vx = 0, vy = 0;
+      let introT = 0, inIntro = idx === 0;
+      let spotX = 0, spotY = 0, tSpotX = 0, tSpotY = 0, inside = false;
+
+      scene.querySelector('.edit-btn').onclick = (e) => { e.stopPropagation(); openModal(item); };
+      scene.addEventListener('pointermove', (e) => {
+        inIntro = false;
+        const r = scene.getBoundingClientRect();
+        const px = Math.max(0, Math.min(r.width, e.clientX - r.left));
+        const py = Math.max(0, Math.min(r.height, e.clientY - r.top));
+        if (!inside) { spotX = px; spotY = py; }
+        inside = true;
+        tSpotX = px; tSpotY = py;
+        tx = px / r.width; ty = py / r.height;
+      });
+      scene.addEventListener('pointerleave', () => { inside = false; tx = 0.5; ty = 0.5; });
+
+      animators.push(() => {
+        if (inIntro) {
+          introT += 0.016;
+          if (introT < 2.1) {
+            const u = Math.min(1, introT / 1.6), e = u < 0.5 ? 2*u*u : 1 - Math.pow(-2*u+2, 2)/2;
+            tx = 0.08 + 0.84 * e; ty = 0.36 + 0.24 * e;
+          } else { tx = 0.5; ty = 0.5; inIntro = false; }
+        }
+        vx = (vx + (tx - sx) * 0.14) * 0.78;
+        vy = (vy + (ty - sy) * 0.14) * 0.78;
+        sx += vx; sy += vy;
+        spotX += (tSpotX - spotX) * 0.24;
+        spotY += (tSpotY - spotY) * 0.24;
+        card.style.transform = `rotateX(${((0.5 - sy) * 16).toFixed(2)}deg) rotateY(${((sx - 0.5) * 20).toFixed(2)}deg)`;
+        pFoil.style.backgroundPosition = `${((0.82 - sx * 0.74) * 100).toFixed(1)}% ${((0.82 - sy * 0.74) * 100).toFixed(1)}%`;
+        const shX = (0.5 - sx) * 20, shY = 26 - sy * 12;
+        card.style.boxShadow = `0 ${shY.toFixed(0)}px 42px -18px rgba(0,0,0,0.72), ${shX.toFixed(0)}px ${shY.toFixed(0)}px 24px -18px rgba(0,0,0,0.45)`;
+        if (inside) {
+          spot.style.setProperty('--sx', spotX.toFixed(1) + 'px');
+          spot.style.setProperty('--sy', spotY.toFixed(1) + 'px');
+        }
+      });
+    });
+  }
+
+  document.getElementById('addBtn').onclick = () => openModal(null);
+  document.getElementById('mCancel').onclick = closeModal;
+  modalBg.onclick = (e) => { if (e.target === modalBg) closeModal(); };
+  mDel.onclick = () => {
+    if (editId != null && cards.length > 1) {
+      cards = cards.filter(x => x.id !== editId);
+      save(); renderAll();
+    }
+    closeModal();
+  };
+  document.getElementById('mSave').onclick = () => {
+    const title = fTitle.value.trim() || 'Milestone';
+    if (editId != null) {
+      const it = cards.find(x => x.id === editId);
+      if (it) it.title = title;
+    } else {
+      cards.push({ id: Date.now(), title });
+    }
+    save(); renderAll(); closeModal();
+  };
+
+  renderAll();
+  function loop() {
+    for (let i = 0; i < animators.length; i++) animators[i]();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+</script>
+</body>
+</html>

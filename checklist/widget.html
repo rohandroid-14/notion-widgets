@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quick Checklist</title>
+<style>
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body {
+    min-height:100%;
+    background:#191919;
+    font-family:"Segoe UI", system-ui, -apple-system, sans-serif;
+    color:#ececeb;
+  }
+  body { padding:8px; }
+  .stack-wrap { position:relative; padding-bottom:8px; width:100%; }
+  .stack-wrap::before, .stack-wrap::after {
+    content:""; position:absolute; height:14px; border-radius:0 0 14px 14px;
+    background:#1b1b1a; border:1px solid rgba(245,150,56,.12); pointer-events:none;
+  }
+  .stack-wrap::before { bottom:4px; left:6px; right:6px; background:#1f1f1e; }
+  .stack-wrap::after { bottom:0; left:12px; right:12px; opacity:.7; }
+
+  .note {
+    position:relative; z-index:2; border-radius:15px; overflow:hidden;
+    background:#232220; border:1px solid rgba(245,150,56,.22);
+    box-shadow:0 10px 22px rgba(0,0,0,.45);
+  }
+  .hdr {
+    padding:10px 12px; display:flex; align-items:center; justify-content:space-between;
+    font-size:12px; background:rgba(245,150,56,.74); color:#191919;
+    border-bottom:1px dashed rgba(25,25,25,.28);
+  }
+  .hdr-l { display:flex; align-items:center; gap:7px; }
+  .hdr-title { font-weight:600; }
+  .cnt {
+    font-size:10.5px; font-weight:600; font-variant-numeric:tabular-nums;
+    padding:2px 7px; border-radius:99px; background:rgba(25,25,25,.16);
+  }
+  .rst {
+    border:none; font-size:10.5px; font-weight:600; padding:3px 8px; border-radius:7px;
+    background:rgba(25,25,25,.14); color:#191919; cursor:pointer;
+    transition:background-color .18s;
+  }
+  .rst:hover { background:rgba(25,25,25,.25); }
+
+  .body { padding:10px; }
+  .list { position:relative; display:flex; flex-direction:column; gap:6px; }
+  .task {
+    position:relative; display:flex; align-items:center; gap:8px;
+    padding:8px 9px; border-radius:11px;
+    background:rgba(255,255,255,.035); border:1px solid rgba(255,255,255,.06);
+    user-select:none; touch-action:none;
+    transition:transform .36s cubic-bezier(.22, 1, .36, 1), background-color .28s, border-color .25s, box-shadow .25s;
+  }
+  .task.done { background:rgba(255,255,255,.018); }
+  .task.is-floating {
+    transition:box-shadow .25s, border-color .25s, background-color .25s !important;
+    z-index:40; cursor:grabbing; background:#302c27;
+    border-color:rgba(245,150,56,.65); box-shadow:0 18px 34px rgba(0,0,0,.68);
+  }
+  .grip {
+    width:18px; height:22px; display:grid; place-items:center;
+    color:#5e5e5c; cursor:grab; flex-shrink:0; transition:color .2s;
+  }
+  .task:hover .grip, .task.is-floating .grip { color:#F59638; }
+
+  .chk {
+    width:17px; height:17px; border-radius:5px;
+    border:1.5px solid rgba(255,255,255,.22); background:#1b1b1a;
+    display:grid; place-items:center; cursor:pointer; flex-shrink:0;
+    transition:background-color .24s cubic-bezier(.77,0,.18,1), border-color .24s;
+  }
+  .chk svg {
+    width:11px; height:11px; stroke:#191919; stroke-width:2.8; fill:none;
+    stroke-linecap:round; stroke-linejoin:round;
+    stroke-dasharray:22; stroke-dashoffset:22;
+    transition:stroke-dashoffset .28s cubic-bezier(.77,0,.18,1) .03s;
+  }
+  .task.done .chk { background:#F59638; border-color:#F59638; }
+  .task.done .chk svg { stroke-dashoffset:0; }
+
+  .tw {
+    position:relative; flex:1; min-width:0; font-size:12.5px; color:#e6e6e4;
+    cursor:pointer; transition:color .36s cubic-bezier(.77,0,.18,1) .04s;
+    overflow:hidden; text-overflow:ellipsis;
+  }
+  .tx { position:relative; display:inline; }
+  .tx::after {
+    content:""; position:absolute; left:0; top:53%; height:1.4px; width:0%;
+    background:rgba(245,150,56,.8);
+    transition:width .38s cubic-bezier(.77,0,.18,1) .04s;
+  }
+  .task.done .tw { color:#676765; }
+  .task.done .tx::after { width:100%; }
+
+  .del {
+    border:none; background:transparent; color:#666664; font-size:14px; line-height:1;
+    width:20px; height:20px; border-radius:6px; cursor:pointer; opacity:0;
+    display:grid; place-items:center; transition:opacity .18s, color .18s, background-color .18s;
+  }
+  .task:hover .del { opacity:1; }
+  .del:hover { color:#F59638; background:rgba(245,150,56,.12); }
+
+  .add {
+    display:flex; gap:6px; margin-top:9px; padding-top:9px;
+    border-top:1px dashed rgba(255,255,255,.07);
+  }
+  .add input {
+    flex:1; min-width:0; background:#181817; border:1px solid rgba(255,255,255,.07);
+    border-radius:8px; padding:6px 9px; color:#e6e6e4; font-size:11.5px; outline:none;
+  }
+  .add input:focus { border-color:rgba(245,150,56,.45); }
+  .add button {
+    border-radius:8px; background:rgba(245,150,56,.18);
+    border:1px solid rgba(245,150,56,.42); color:#F59638; font-size:14px;
+    width:28px; cursor:pointer; transition:background-color .18s;
+  }
+  .add button:hover { background:rgba(245,150,56,.3); }
+</style>
+</head>
+<body>
+  <div class="stack-wrap">
+    <div class="note">
+      <div class="hdr">
+        <div class="hdr-l"><span class="hdr-title">Quick checklist</span><span class="cnt" id="cnt"></span></div>
+        <button class="rst" id="rst" type="button">Reset</button>
+      </div>
+      <div class="body">
+        <div class="list" id="list"></div>
+        <div class="add"><input id="in" type="text" placeholder="Add quick task..." /><button id="add" type="button" aria-label="Add">+</button></div>
+      </div>
+    </div>
+  </div>
+<script>
+  const STORE = 'cloneos_quick_checklist_v1';
+  const DEFAULTS = [
+    { id: 1, text: 'Quick follow-up', done: false },
+    { id: 2, text: 'Pay monthly bill', done: false },
+    { id: 3, text: 'Clear downloads folder', done: false }
+  ];
+  let items;
+  try { items = JSON.parse(localStorage.getItem(STORE)) || DEFAULTS; } catch { items = DEFAULTS; }
+  function save() { try { localStorage.setItem(STORE, JSON.stringify(items)); } catch {} }
+  function esc(s) { return s.replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+
+  const listEl = document.getElementById('list'), cntEl = document.getElementById('cnt'), inp = document.getElementById('in');
+  function updateCount() { cntEl.textContent = `${items.filter(x => x.done).length}/${items.length}`; }
+
+  function render() {
+    updateCount();
+    listEl.innerHTML = items.map(it => `
+      <div class="task${it.done ? ' done' : ''}" data-id="${it.id}">
+        <span class="grip" title="Drag to reorder"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor"><circle cx="5" cy="3" r="1.3"/><circle cx="11" cy="3" r="1.3"/><circle cx="5" cy="8" r="1.3"/><circle cx="11" cy="8" r="1.3"/><circle cx="5" cy="13" r="1.3"/><circle cx="11" cy="13" r="1.3"/></svg></span>
+        <button class="chk" type="button" aria-label="Toggle"><svg viewBox="0 0 24 24"><polyline points="4 12 9 17 20 6"/></svg></button>
+        <div class="tw"><span class="tx">${esc(it.text)}</span></div>
+        <button class="del" type="button" aria-label="Remove">&times;</button>
+      </div>`).join('');
+
+    [...listEl.querySelectorAll('.task')].forEach(el => {
+      const id = Number(el.dataset.id);
+      const toggle = () => {
+        const o = items.find(x => x.id === id);
+        if (!o) return;
+        o.done = !o.done;
+        el.classList.toggle('done', o.done);
+        updateCount();
+        save();
+      };
+      el.querySelector('.chk').onclick = toggle;
+      el.querySelector('.tw').onclick = toggle;
+      el.querySelector('.del').onclick = (e) => {
+        e.stopPropagation();
+        items = items.filter(x => x.id !== id);
+        save();
+        render();
+      };
+      el.querySelector('.grip').addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        const all = [...listEl.querySelectorAll('.task')];
+        const fromIdx = all.indexOf(el), rects = all.map(n => n.getBoundingClientRect());
+        const rowStep = rects.length > 1 ? (rects[1].top - rects[0].top) : (rects[0].height + 6);
+        const startY = e.clientY;
+        let targetIdx = fromIdx;
+        el.classList.add('is-floating');
+        el.style.transform = 'translateY(0px) scale(1.03)';
+        const onMove = (ev) => {
+          const dy = ev.clientY - startY;
+          el.style.transform = `translateY(${dy}px) scale(1.03)`;
+          const c = rects[fromIdx].top + rects[fromIdx].height / 2 + dy;
+          let next = fromIdx;
+          for (let i = 0; i < rects.length; i++) {
+            const m = rects[i].top + rects[i].height / 2;
+            if (i < fromIdx && c < m) { next = i; break; }
+            if (i > fromIdx && c > m) next = i;
+          }
+          if (next !== targetIdx) {
+            targetIdx = next;
+            all.forEach((s, i) => {
+              if (i === fromIdx) return;
+              let sh = 0;
+              if (fromIdx < targetIdx && i > fromIdx && i <= targetIdx) sh = -rowStep;
+              else if (fromIdx > targetIdx && i >= targetIdx && i < fromIdx) sh = rowStep;
+              s.style.transform = sh ? `translateY(${sh}px)` : '';
+            });
+          }
+        };
+        const onUp = () => {
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', onUp);
+          el.classList.remove('is-floating');
+          el.style.transition = 'transform .32s cubic-bezier(.22, 1, .36, 1)';
+          el.style.transform = `translateY(${(targetIdx - fromIdx) * rowStep}px) scale(1)`;
+          setTimeout(() => {
+            if (targetIdx !== fromIdx) {
+              const [mv] = items.splice(fromIdx, 1);
+              items.splice(targetIdx, 0, mv);
+              save();
+            }
+            render();
+          }, 330);
+        };
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+      });
+    });
+  }
+
+  const add = () => {
+    const t = inp.value.trim();
+    if (!t) return;
+    items.push({ id: Date.now(), text: t, done: false });
+    inp.value = '';
+    save();
+    render();
+  };
+  document.getElementById('add').onclick = add;
+  inp.onkeydown = (e) => { if (e.key === 'Enter') add(); };
+  document.getElementById('rst').onclick = () => { items.forEach(x => x.done = false); save(); render(); };
+  render();
+</script>
+</body>
+</html>
